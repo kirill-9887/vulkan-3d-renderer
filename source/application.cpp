@@ -317,7 +317,7 @@ bool initialize() {
 		return false;
 	}
 
-	const uint32_t MAX_OBJECTS = objects.size();
+	const uint32_t MAX_OBJECTS = static_cast<uint32_t>(objects.size());
 	const VkDescriptorPoolSize descriptor_pool_sizes[] = { 
 		{
 			.type            = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 
@@ -327,7 +327,7 @@ bool initialize() {
 	const VkDescriptorPoolCreateInfo descriptor_pool_info{
 		.sType         = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
 		.maxSets       = MAX_OBJECTS,
-		.poolSizeCount = std::size(descriptor_pool_sizes),
+		.poolSizeCount = static_cast<uint32_t>(std::size(descriptor_pool_sizes)),
 		.pPoolSizes    = descriptor_pool_sizes
 	};
 	if (auto res = vkCreateDescriptorPool(ctx.device, &descriptor_pool_info,
@@ -498,6 +498,8 @@ void update([[maybe_unused]] double time) {
 						&obj.animator.animation.rotation_speed.x, 0.0f, 5.0f);
 					ImGui::SliderFloat3("Scaling speed X|Y|Z",
 						&obj.animator.animation.scale_speed.x, 0.0f, 5.0f);
+					ImGui::SliderFloat3("Translation k X|Y|Z",
+						&obj.animator.animation.translation_k.x, 0.0f, 5.0f);
 				}
 				if (ImGui::CollapsingHeader("Color", ImGuiTreeNodeFlags_DefaultOpen)) {
 					ImGui::ColorEdit4("Color", obj.color);
@@ -529,6 +531,8 @@ void update([[maybe_unused]] double time) {
 			return math::Matrix4::Identity();
 		}
 	}();
+	float time_f{static_cast<float>(time)};
+	float time_f_arr[4] = {time_f, time_f, time_f,time_f};
 	for (size_t i{}; i < objects.size(); ++i) {
     	auto& obj = objects[i];
 		obj.animator.update(delta_time);
@@ -539,6 +543,8 @@ void update([[maybe_unused]] double time) {
 				sizeof(object_resources[i].mapped_memory->mvp));
 			memcpy(object_resources[i].mapped_memory->color,
 				obj.color, sizeof(object_resources[i].mapped_memory->color));
+			memcpy(object_resources[i].mapped_memory->time,
+				time_f_arr, sizeof(object_resources[i].mapped_memory->time));
 		}
 	}
 }

@@ -13,17 +13,20 @@ void Animator::update(double delta_time) {
         rotation_phase[i]     = std::fmod(rotation_phase[i], 2.0f * math::PI);
         scale_phase[i]        = std::fmod(scale_phase[i], 2.0f * math::PI);
     }
-    auto evaluate_axis = [](FuncType type, float phase) {
+    auto evaluate_axis = [](FuncType type, float phase, float k = 1.0f) {
         switch (type) {
-        case FuncType::SIN: return std::sinf(phase);
-        case FuncType::COS: return std::cosf(phase);
-        default:            return 0.0f;
+        case FuncType::SIN:
+            return k * std::sinf(phase);
+        case FuncType::COS:
+            return k * std::cosf(phase);
+        default:
+            return 0.0f;
         }
     };
     translation_mtrx = math::Matrix4::Translate(math::Vec3(
-		evaluate_axis(animation.translation_func[0], translation_phase[0]),
-		evaluate_axis(animation.translation_func[1], translation_phase[1]),
-		evaluate_axis(animation.translation_func[2], translation_phase[2])));
+		evaluate_axis(animation.translation_func[0], translation_phase[0], animation.translation_k[0]),
+		evaluate_axis(animation.translation_func[1], translation_phase[1], animation.translation_k[1]),
+		evaluate_axis(animation.translation_func[2], translation_phase[2], animation.translation_k[2])));
     rotation_mtrx =
         math::Matrix4::RotateY(rotation_phase[1]) *
         math::Matrix4::RotateX(rotation_phase[0]) *

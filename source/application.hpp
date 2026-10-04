@@ -21,6 +21,7 @@ struct Vertex {
 struct alignas(16) GlobalUniforms {
 	float mvp[4][4];
 	float color[4];
+    float time[4];
 };
 
 struct ObjectData {
