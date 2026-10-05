@@ -36,8 +36,9 @@ VkShaderModule loadShaderModule(const std::string& filename, VkDevice device) {
         .pCode = buffer.data(),
     };
     VkShaderModule shaderModule;
-    if (auto res = vkCreateShaderModule(device, &create_info, nullptr, &shaderModule
-	) != VK_SUCCESS) {
+    if (auto res = vkCreateShaderModule(device, &create_info, nullptr, &shaderModule);
+		res != VK_SUCCESS
+	) {
         std::cerr << "Failed to create Vulkan shader module from: " << filename << ", code: " << res << ".\n";
         return VK_NULL_HANDLE;
     }
@@ -120,8 +121,7 @@ bool initialize() {
 		.sharingMode = VK_SHARING_MODE_EXCLUSIVE,
     };
     const VmaAllocationCreateInfo vertex_buffer_alloc_info = {
-		.flags = VMA_ALLOCATION_CREATE_MAPPED_BIT |
-				 VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT,
+		.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT,
 		.usage = VMA_MEMORY_USAGE_AUTO,
 	};
     if (auto res = vmaCreateBuffer(ctx.allocator, &vertex_buffer_info, &vertex_buffer_alloc_info, 
@@ -149,8 +149,7 @@ bool initialize() {
 		.sharingMode = VK_SHARING_MODE_EXCLUSIVE,
     };
 	const VmaAllocationCreateInfo index_buffer_alloc_info = {
-		.flags = VMA_ALLOCATION_CREATE_MAPPED_BIT |
-				 VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT,
+		.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT,
 		.usage = VMA_MEMORY_USAGE_AUTO,
 	};
     if (auto res = vmaCreateBuffer(ctx.allocator, &index_buffer_info, &index_buffer_alloc_info,
@@ -187,13 +186,13 @@ bool initialize() {
 			.sType  = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
 			.stage  = VK_SHADER_STAGE_VERTEX_BIT, 
 			.module = vk_vertex_shader, 
-			.pName  = "main"
+			.pName  = "main",
 		},
         {
 			.sType  = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, 
 			.stage  = VK_SHADER_STAGE_FRAGMENT_BIT, 
 			.module = vk_frag_shader, 
-			.pName  = "main"
+			.pName  = "main",
 		}
     };
 
@@ -201,7 +200,7 @@ bool initialize() {
 		{
 			.binding   = 0, 
 			.stride    = sizeof(Vertex), 
-			.inputRate = VK_VERTEX_INPUT_RATE_VERTEX
+			.inputRate = VK_VERTEX_INPUT_RATE_VERTEX,
 		}
 	};
 
@@ -210,13 +209,13 @@ bool initialize() {
 			.location = 0, 
 			.binding  = 0, 
 			.format   = VK_FORMAT_R32G32B32_SFLOAT, 
-			.offset   = offsetof(Vertex, pos)
+			.offset   = offsetof(Vertex, pos),
 		},
         {
 			.location = 1, 
 			.binding  = 0, 
 			.format   = VK_FORMAT_R32G32B32_SFLOAT, 
-			.offset   = offsetof(Vertex, color)
+			.offset   = offsetof(Vertex, color),
 		}
     };
 
@@ -225,18 +224,18 @@ bool initialize() {
         .vertexBindingDescriptionCount   = std::size(vertex_bindings),
         .pVertexBindingDescriptions      = vertex_bindings,
         .vertexAttributeDescriptionCount = std::size(vertex_attributes),
-        .pVertexAttributeDescriptions    = vertex_attributes
+        .pVertexAttributeDescriptions    = vertex_attributes,
     };
 
     VkPipelineInputAssemblyStateCreateInfo assembly_state_info{
         .sType    = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
-        .topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST
+        .topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
     };
 
     VkPipelineViewportStateCreateInfo viewport_info{
         .sType 		   = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO,
         .viewportCount = 1,
-        .scissorCount  = 1
+        .scissorCount  = 1,
     };
 
     VkPipelineRasterizationStateCreateInfo raster_info{
@@ -249,7 +248,7 @@ bool initialize() {
 
     VkPipelineMultisampleStateCreateInfo sample_info{
         .sType 				  = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
-        .rasterizationSamples = VK_SAMPLE_COUNT_1_BIT
+        .rasterizationSamples = VK_SAMPLE_COUNT_1_BIT,
     };
 
     VkPipelineDepthStencilStateCreateInfo depth_info{
@@ -268,7 +267,7 @@ bool initialize() {
     VkPipelineColorBlendStateCreateInfo blend_info{
         .sType           = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,
         .attachmentCount = 1,
-        .pAttachments    = &attachment_info
+        .pAttachments    = &attachment_info,
     };
 
     const VkDynamicState dynamic_states[] = {
@@ -347,8 +346,7 @@ bool initialize() {
 			.sharingMode = VK_SHARING_MODE_EXCLUSIVE,
 		};
 		const VmaAllocationCreateInfo uniform_buffer_alloc_info{ 
-			.flags = VMA_ALLOCATION_CREATE_MAPPED_BIT |
-					 VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT,
+			.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT,
 			.usage = VMA_MEMORY_USAGE_AUTO,
 		};
 		if (auto res = vmaCreateBuffer(ctx.allocator, &uniform_buffer_info,
@@ -446,7 +444,7 @@ void shutdown() {
 void update([[maybe_unused]] double time) {
 	auto& ctx = graphics::internal::context;
 
-	static double last_time{0};
+	static double last_time{};
 	const double delta_time = time - last_time;
 	last_time = time;
 
@@ -532,7 +530,7 @@ void update([[maybe_unused]] double time) {
 		}
 	}();
 	float time_f{static_cast<float>(time)};
-	float time_f_arr[4] = {time_f, time_f, time_f,time_f};
+	float time_f_arr[4] = { time_f, time_f, time_f, time_f };
 	for (size_t i{}; i < objects.size(); ++i) {
     	auto& obj = objects[i];
 		obj.animator.update(delta_time);

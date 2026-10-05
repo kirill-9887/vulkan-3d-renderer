@@ -52,7 +52,7 @@ constexpr float VIEW_SIZE{2};
 constexpr float VIEW_NEAR{0.1f};
 constexpr float VIEW_FAR{100};
 
-inline ProjectionType projection_type = ProjectionType::PERSPECTIVE;
+inline ProjectionType projection_type{ProjectionType::PERSPECTIVE};
 inline float fov_deg{50};
 
 bool initialize();

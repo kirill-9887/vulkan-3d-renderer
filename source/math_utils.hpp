@@ -116,8 +116,8 @@ struct Matrix4 {
     
     Matrix4 operator*(const Matrix4& r) const {
         Matrix4 out;
-        for (int i = 0; i < 4; ++i) {
-            for (int j = 0; j < 4; ++j) {
+        for (int i{}; i < 4; ++i) {
+            for (int j{}; j < 4; ++j) {
                 out.elems[i * 4 + j] = 
                     elems[i * 4 + 0] * r.elems[0 * 4 + j] +
                     elems[i * 4 + 1] * r.elems[1 * 4 + j] +
@@ -129,8 +129,8 @@ struct Matrix4 {
     }
 
     void print() const {
-        for (int i = 0; i < 4; ++i) {
-            for (int j = 0; j < 4; ++j) {
+        for (int i{}; i < 4; ++i) {
+            for (int j{}; j < 4; ++j) {
                 std::cout << elems[i * 4 + j] << " ";
             }
             std::cout << "\n";
