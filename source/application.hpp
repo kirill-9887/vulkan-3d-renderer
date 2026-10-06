@@ -21,13 +21,10 @@ struct Vertex {
 struct alignas(16) GlobalUniforms {
 	float mvp[4][4];
 	float color[4];
-    float time[4];
+    float time;
 };
 
 struct ObjectData {
-    VkBuffer uniform_buffer{VK_NULL_HANDLE};
-    VmaAllocation uniform_buffer_allocation{};
-    GlobalUniforms* mapped_memory{};
     VkDescriptorSet descriptor_set{VK_NULL_HANDLE};
 };
 

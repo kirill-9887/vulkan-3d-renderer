@@ -5,17 +5,21 @@ namespace application {
 const std::string VERT_SHADER_FILENAME{"shader.vert.spv"};
 const std::string FRAG_SHADER_FILENAME{"shader.frag.spv"};
 
-VkDescriptorSetLayout vk_descriptor_set_layout = VK_NULL_HANDLE;
-VkDescriptorPool descriptor_pool = VK_NULL_HANDLE;
+VkDescriptorSetLayout vk_descriptor_set_layout{VK_NULL_HANDLE};
+VkDescriptorPool descriptor_pool{VK_NULL_HANDLE};
 
-VkPipelineLayout pipeline_layout = VK_NULL_HANDLE;
-VkPipeline vk_pipeline = VK_NULL_HANDLE;
+VkPipelineLayout pipeline_layout{VK_NULL_HANDLE};
+VkPipeline vk_pipeline{VK_NULL_HANDLE};
 
-VkBuffer vk_vertex_buffer = VK_NULL_HANDLE;
-VmaAllocation vk_vertex_buffer_allocation = nullptr;
+VkBuffer vk_vertex_buffer{VK_NULL_HANDLE};
+VmaAllocation vk_vertex_buffer_allocation{};
 
-VkBuffer vk_index_buffer = VK_NULL_HANDLE;
-VmaAllocation vk_index_buffer_allocation = nullptr;
+VkBuffer vk_index_buffer{VK_NULL_HANDLE};
+VmaAllocation vk_index_buffer_allocation{};
+
+VkBuffer uniform_buffer{VK_NULL_HANDLE};
+VmaAllocation uniform_buffer_allocation{};
+GlobalUniforms* uniform_buffer_memory{};
 
 uint32_t indices_count{};
 
@@ -337,43 +341,43 @@ bool initialize() {
 		return false;
 	};
 
-	object_resources.resize(objects.size());
-	for (size_t i{}; i < objects.size(); ++i) {
-		const VkBufferCreateInfo uniform_buffer_info{
-			.sType       = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
-			.size        = sizeof(GlobalUniforms),
-			.usage       = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
-			.sharingMode = VK_SHARING_MODE_EXCLUSIVE,
-		};
-		const VmaAllocationCreateInfo uniform_buffer_alloc_info{ 
-			.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT,
-			.usage = VMA_MEMORY_USAGE_AUTO,
-		};
-		if (auto res = vmaCreateBuffer(ctx.allocator, &uniform_buffer_info,
-									   &uniform_buffer_alloc_info,
-									   &object_resources[i].uniform_buffer,
-									   &object_resources[i].uniform_buffer_allocation,
-									   nullptr);
-			res != VK_SUCCESS)
-		{
-			std::cerr << "Failed to create uniform buffer, code: " << res << ".\n";
-			return false;
-		};
-		if (auto res = vmaMapMemory(ctx.allocator, object_resources[i].uniform_buffer_allocation,
-									(void**)&object_resources[i].mapped_memory);
-			res != VK_SUCCESS)
-		{
-			std::cerr << "Failed to map uniform buffer memory, code: " << res << ".\n";
-			return false;
-		}
+	const VkBufferCreateInfo uniform_buffer_info{
+		.sType       = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+		.size        = sizeof(GlobalUniforms) * objects.size(),
+		.usage       = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+		.sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+	};
+	const VmaAllocationCreateInfo uniform_buffer_alloc_info{ 
+		.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT,
+		.usage = VMA_MEMORY_USAGE_AUTO,
+	};
+	if (auto res = vmaCreateBuffer(ctx.allocator, &uniform_buffer_info,
+								   &uniform_buffer_alloc_info,
+								   &uniform_buffer,
+								   &uniform_buffer_allocation,
+								   nullptr);
+		res != VK_SUCCESS)
+	{
+		std::cerr << "Failed to create uniform buffer, code: " << res << ".\n";
+		return false;
+	};
+	if (auto res = vmaMapMemory(ctx.allocator, uniform_buffer_allocation,
+								(void**)&uniform_buffer_memory);
+		res != VK_SUCCESS)
+	{
+		std::cerr << "Failed to map uniform buffer memory, code: " << res << ".\n";
+		return false;
+	}
 
-		const VkDescriptorSetAllocateInfo descriptor_set{
+	object_resources.resize(objects.size());
+	for (size_t i{}; i < object_resources.size(); ++i) {
+		const VkDescriptorSetAllocateInfo descriptor_set_alloc_info{
 			.sType              = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
 			.descriptorPool     = descriptor_pool,
 			.descriptorSetCount = 1,
 			.pSetLayouts        = &vk_descriptor_set_layout
 		};
-		if (auto res = vkAllocateDescriptorSets(ctx.device, &descriptor_set,
+		if (auto res = vkAllocateDescriptorSets(ctx.device, &descriptor_set_alloc_info,
 												&object_resources[i].descriptor_set);
 			res != VK_SUCCESS)
 		{
@@ -381,8 +385,8 @@ bool initialize() {
 			return false;
 		};
 		const VkDescriptorBufferInfo uniform_buffer_descriptor_info{
-			.buffer = object_resources[i].uniform_buffer,
-			.offset = 0,
+			.buffer = uniform_buffer,
+			.offset = i * sizeof(GlobalUniforms),
 			.range  = sizeof(GlobalUniforms)
 		};
 		const VkWriteDescriptorSet descriptor_writes[] = {
@@ -433,12 +437,8 @@ void shutdown() {
 	vkDestroyPipelineLayout(ctx.device, pipeline_layout, nullptr);
 	vmaDestroyBuffer(ctx.allocator, vk_vertex_buffer, vk_vertex_buffer_allocation);
 	vmaDestroyBuffer(ctx.allocator, vk_index_buffer, vk_index_buffer_allocation);
-	for (auto& obj_res : object_resources) {
-        if (obj_res.uniform_buffer_allocation) {
-            vmaUnmapMemory(ctx.allocator, obj_res.uniform_buffer_allocation);
-            vmaDestroyBuffer(ctx.allocator, obj_res.uniform_buffer, obj_res.uniform_buffer_allocation);
-        }
-    }
+	vmaUnmapMemory(ctx.allocator, uniform_buffer_allocation);
+	vmaDestroyBuffer(ctx.allocator, uniform_buffer, uniform_buffer_allocation);
 }
 
 void update([[maybe_unused]] double time) {
@@ -500,7 +500,7 @@ void update([[maybe_unused]] double time) {
 						&obj.animator.animation.translation_k.x, 0.0f, 5.0f);
 				}
 				if (ImGui::CollapsingHeader("Color", ImGuiTreeNodeFlags_DefaultOpen)) {
-					ImGui::ColorEdit4("Color", obj.color);
+					ImGui::ColorEdit3("Color", obj.color);
 				}
 			}
 			ImGui::PopID();
@@ -530,19 +530,16 @@ void update([[maybe_unused]] double time) {
 		}
 	}();
 	float time_f{static_cast<float>(time)};
-	float time_f_arr[4] = { time_f, time_f, time_f, time_f };
 	for (size_t i{}; i < objects.size(); ++i) {
     	auto& obj = objects[i];
 		obj.animator.update(delta_time);
 		const auto model_mtrx = obj.get_transform_matrix();
 		const auto mvp{projection_mtrx * view_mtrx * model_mtrx};
-		if (object_resources[i].mapped_memory) {
-			memcpy(object_resources[i].mapped_memory->mvp, mvp.elems.data(),
-				sizeof(object_resources[i].mapped_memory->mvp));
-			memcpy(object_resources[i].mapped_memory->color,
-				obj.color, sizeof(object_resources[i].mapped_memory->color));
-			memcpy(object_resources[i].mapped_memory->time,
-				time_f_arr, sizeof(object_resources[i].mapped_memory->time));
+		if (uniform_buffer_memory) {
+			auto* uniform_buffer_data_ptr = uniform_buffer_memory + i;
+			memcpy(uniform_buffer_data_ptr->mvp, mvp.elems.data(), sizeof(uniform_buffer_data_ptr->mvp));
+			memcpy(uniform_buffer_data_ptr->color, obj.color, sizeof(uniform_buffer_data_ptr->color));
+			uniform_buffer_data_ptr->time = time_f;
 		}
 	}
 }
