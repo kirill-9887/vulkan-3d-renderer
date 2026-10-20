@@ -3,6 +3,8 @@ include(FetchContent)
 
 project(vulkan-starter-app LANGUAGES C CXX)
 
+include_directories("C:/Users/edu/Documents/Libraries/glm")
+
 add_executable(${PROJECT_NAME}
 	source/main.cpp
 	source/graphics_internal.cpp
@@ -12,6 +14,19 @@ add_executable(${PROJECT_NAME}
 	source/animator.cpp
 	source/animation.hpp
 	source/projection_type.hpp
+	source/camera.cpp
+	source/object.cpp
+	source/directional_light.cpp
+	source/point_light.cpp
+	source/cube_mesh.cpp
+	source/dodecahedron_mesh.cpp
+	source/sphere_mesh.cpp
+	source/spot_light.cpp
+	source/cone_mesh.cpp
+	source/light_source.cpp
+	source/scene.cpp
+	source/scene_example.cpp
+	source/plane_mesh.cpp
 )
 
 if(LINUX)

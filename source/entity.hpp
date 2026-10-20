@@ -1,16 +1,11 @@
 #pragma once
-#include "math_utils.hpp"
-#include "animator.hpp"
+#include "object.hpp"
+#include "mesh.hpp"
+#include "material.hpp"
 
-struct Entity {
-    std::string name;
-    math::Vec3 position{};
-    math::Vec3 rotation{};
-    math::Vec3 scale{ 1.0f, 1.0f, 1.0f };
+struct Entity : public Object {
+    static constexpr uint32_t no_id{std::numeric_limits<uint32_t>::max()};
 
-    Animator animator;
-
-    float color[4]{ 1.0f, 1.0f, 1.0f, 1.0f };
-
-    math::Matrix4 get_transform_matrix() const;
+    uint32_t mesh_id{no_id};
+    uint32_t material_id{no_id};    
 };

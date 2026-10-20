@@ -2,22 +2,26 @@
 #include "animation.hpp"
 #include "math_utils.hpp"
 
+#define GLM_FORCE_DEPTH_ZERO_TO_ONE
+#include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+
 class Animator {
 public:
     void update(double delta_time);
 
-    math::Matrix4 get_translation_mtrx() const;
-    math::Matrix4 get_rotation_mtrx() const;
-    math::Matrix4 get_scale_mtrx() const;
+    glm::mat4 get_translation_mtrx() const;
+    glm::mat4 get_rotation_mtrx() const;
+    glm::mat4 get_scale_mtrx() const;
 
 private:
-    math::Matrix4 translation_mtrx = math::Matrix4::Identity();
-    math::Matrix4 rotation_mtrx    = math::Matrix4::Identity();
-    math::Matrix4 scale_mtrx       = math::Matrix4::Identity();
+    glm::mat4 translation_mtrx = glm::mat4(1.0f);
+    glm::mat4 rotation_mtrx    = glm::mat4(1.0f);
+    glm::mat4 scale_mtrx       = glm::mat4(1.0f);
     
-    math::Vec3 translation_phase{};
-    math::Vec3 rotation_phase{};
-    math::Vec3 scale_phase{ 1.0f, 1.0f, 1.0f };
+    glm::vec3 translation_phase{};
+    glm::vec3 rotation_phase{};
+    glm::vec3 scale_phase{ 1.0f, 1.0f, 1.0f };
 
 public:
     Animation animation;

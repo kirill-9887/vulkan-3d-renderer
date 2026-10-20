@@ -23,28 +23,31 @@ void Animator::update(double delta_time) {
             return 0.0f;
         }
     };
-    translation_mtrx = math::Matrix4::Translate(math::Vec3(
+
+    translation_mtrx = glm::translate(glm::mat4(1.0f), glm::vec3(
 		evaluate_axis(animation.translation_func[0], translation_phase[0], animation.translation_k[0]),
 		evaluate_axis(animation.translation_func[1], translation_phase[1], animation.translation_k[1]),
 		evaluate_axis(animation.translation_func[2], translation_phase[2], animation.translation_k[2])));
-    rotation_mtrx =
-        math::Matrix4::RotateY(rotation_phase[1]) *
-        math::Matrix4::RotateX(rotation_phase[0]) *
-		math::Matrix4::RotateZ(rotation_phase[2]);
-    scale_mtrx = math::Matrix4::Scale(math::Vec3(
+    
+    const glm::mat4 rotY = glm::rotate(glm::mat4(1.0f), rotation_phase[1], glm::vec3(0.0f, 1.0f, 0.0f));
+    const glm::mat4 rotX = glm::rotate(glm::mat4(1.0f), rotation_phase[0], glm::vec3(1.0f, 0.0f, 0.0f));
+    const glm::mat4 rotZ = glm::rotate(glm::mat4(1.0f), rotation_phase[2], glm::vec3(0.0f, 0.0f, 1.0f));
+    rotation_mtrx = rotZ * rotX * rotY;
+    
+    scale_mtrx = glm::scale(glm::mat4(1.0f), glm::vec3(
 		std::abs(evaluate_axis(animation.scale_func[0], scale_phase[0])),
 		std::abs(evaluate_axis(animation.scale_func[1], scale_phase[1])),
 		std::abs(evaluate_axis(animation.scale_func[2], scale_phase[2]))));
 }
 
-math::Matrix4 Animator::get_translation_mtrx() const {
-    return animation_enable ? translation_mtrx : math::Matrix4::Identity();
+glm::mat4 Animator::get_translation_mtrx() const {
+    return animation_enable ? translation_mtrx : glm::mat4(1.0f);
 }
 
-math::Matrix4 Animator::get_rotation_mtrx() const {
-    return animation_enable ? rotation_mtrx : math::Matrix4::Identity();
+glm::mat4 Animator::get_rotation_mtrx() const {
+    return animation_enable ? rotation_mtrx : glm::mat4(1.0f);
 }
 
-math::Matrix4 Animator::get_scale_mtrx() const {
-    return animation_enable ? scale_mtrx : math::Matrix4::Identity();
+glm::mat4 Animator::get_scale_mtrx() const {
+    return animation_enable ? scale_mtrx : glm::mat4(1.0f);
 }
