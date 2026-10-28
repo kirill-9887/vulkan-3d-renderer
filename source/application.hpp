@@ -1,22 +1,23 @@
 #pragma once
+#include "dodecahedron_mesh.hpp"
 #include "graphics_internal.hpp"
 #include "math_utils.hpp"
 #include "projection_type.hpp"
 #include "scene.hpp"
-#include "dodecahedron_mesh.hpp"
-#include "sphere_mesh.hpp"
 #include "scene_example.hpp"
+#include "sphere_mesh.hpp"
+#include "texture.hpp"
 
 #define GLM_FORCE_DEPTH_ZERO_TO_ONE
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
-#include <imgui.h>
-#include <vector>
-#include <fstream>
-#include <iostream>
-#include <format>
 #include <cstdint>
+#include <format>
+#include <fstream>
+#include <imgui.h>
+#include <iostream>
+#include <vector>
 
 namespace application {
 
@@ -32,8 +33,8 @@ struct alignas(16) SceneUniform {
 };
 
 struct ModelUniform {
-	glm::mat4 model;
-	glm::vec4 albedo;
+    glm::mat4 model;
+    glm::vec4 albedo;
     glm::vec4 specular_color;
     float time;
     int32_t special_type;
@@ -57,7 +58,7 @@ struct SpotLightData {
 };
 
 struct ObjectData {
-    VkDescriptorSet descriptor_set{VK_NULL_HANDLE};
+    VkDescriptorSet descriptor_set{ VK_NULL_HANDLE };
 };
 
 inline std::vector<ObjectData> object_resources;
@@ -68,6 +69,6 @@ bool initialize();
 void shutdown();
 
 void update(double time);
-void render(const graphics::internal::FrameData& fd);
+void render(const graphics::internal::FrameData &fd);
 
 } // namespace application

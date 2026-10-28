@@ -45,6 +45,10 @@ layout(location = 0) in vec3 in_pos;
 layout(location = 1) in vec3 in_norm;
 layout(location = 2) in vec3 in_base_color;
 
+layout (location = 3) in vec2 f_uv;
+
+layout (binding = 3) uniform sampler2D albedo_texture;
+
 layout(location = 0) out vec4 out_color;
 
 vec3 calc_diffuse_and_specular(
@@ -73,6 +77,10 @@ vec3 calc_diffuse_and_specular(
 void main() {
     switch (model_uniform.special_type) {
     case 0: {
+        vec4 texel = texture(albedo_texture, f_uv);
+        out_color = vec4(texel.rgb, 1.0f);
+        break;
+
         vec3 ambient = scene_uniform.ambient_light.w * scene_uniform.ambient_light.xyz * in_base_color;
         
         vec3 normal = normalize(in_norm);
