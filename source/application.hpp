@@ -57,12 +57,6 @@ struct SpotLightData {
     float outer_angle;
 };
 
-struct ObjectData {
-    VkDescriptorSet descriptor_set{ VK_NULL_HANDLE };
-};
-
-inline std::vector<ObjectData> object_resources;
-
 inline Scene scene{};
 
 bool initialize();

@@ -24,7 +24,10 @@ SceneUniform *scene_uniform_buffer_memory{};
 
 VkBuffer model_uniforms_buffer{};
 VmaAllocation model_uniforms_buffer_allocation{};
-ModelUniform *model_uniforms_buffer_memory{};
+uint8_t *model_uniforms_buffer_memory{};
+VkDeviceSize vk_buffer_model_uniforms_sizeof;
+VkDescriptorSet vk_descriptor_set_model{};
+VkDescriptorSet descriptor_sets[] = { vk_descriptor_set_model };
 
 VkBuffer point_lights_buffer{};
 VmaAllocation point_lights_buffer_allocation{};
@@ -514,6 +517,7 @@ bool initialize() {
             .stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
         },
         {
+            // TODO: move to model
             .binding = 3,
             .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
             .descriptorCount = 1,
@@ -532,10 +536,20 @@ bool initialize() {
         std::cerr << "Failed to create scene descriptor set layout, code: " << res << ".\n";
         return false;
     };
+
+    VkPhysicalDeviceProperties physical_device_props = {};
+    vkGetPhysicalDeviceProperties(ctx.physical_device, &physical_device_props);
+
+    const VkDeviceSize dynamic_buffer_alignment =
+        physical_device_props.limits.minUniformBufferOffsetAlignment;
+
+    vk_buffer_model_uniforms_sizeof =
+        (sizeof(ModelUniform) + dynamic_buffer_alignment - 1) & ~(dynamic_buffer_alignment - 1);
+
     const VkDescriptorSetLayoutBinding model_bindings[] = {
         {
             .binding = 0,
-            .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
+            .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC,
             .descriptorCount = 1,
             .stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
         },
@@ -570,7 +584,11 @@ bool initialize() {
     const VkDescriptorPoolSize descriptor_pool_sizes[] = {
         {
             .type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
-            .descriptorCount = 1 + MAX_OBJECTS,
+            .descriptorCount = 1,
+        },
+        {
+            .type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC,
+            .descriptorCount = 1,
         },
         {
             .type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
@@ -583,7 +601,7 @@ bool initialize() {
     };
     const VkDescriptorPoolCreateInfo descriptor_pool_info{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
-        .maxSets = 1 + MAX_OBJECTS,
+        .maxSets = 2,
         .poolSizeCount = static_cast<uint32_t>(std::size(descriptor_pool_sizes)),
         .pPoolSizes = descriptor_pool_sizes
     };
@@ -621,7 +639,8 @@ bool initialize() {
     }
     const VkBufferCreateInfo model_uniforms_buffer_info{
         .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
-        .size = sizeof(ModelUniform) * scene.objects.size(),
+        .size = vk_buffer_model_uniforms_sizeof *
+                scene.objects.size(), //  vk_buffer_model_uniforms_sizeof * max_models
         .usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
         .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
     };
@@ -769,39 +788,37 @@ bool initialize() {
     vkUpdateDescriptorSets(ctx.device, std::size(scene_descriptor_writes), scene_descriptor_writes,
                            0, nullptr);
 
-    object_resources.resize(scene.objects.size());
-    for (size_t i{}; i < object_resources.size(); ++i) {
-        const VkDescriptorSetAllocateInfo model_set_alloc_info{
-            .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
-            .descriptorPool = descriptor_pool,
-            .descriptorSetCount = 1,
-            .pSetLayouts = &model_descriptor_set_layout
-        };
-        if (auto res = vkAllocateDescriptorSets(ctx.device, &model_set_alloc_info,
-                                                &object_resources[i].descriptor_set);
-            res != VK_SUCCESS)
+    const VkDescriptorSetAllocateInfo model_set_alloc_info{
+        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
+        .descriptorPool = descriptor_pool,
+        .descriptorSetCount = 1,
+        .pSetLayouts = &model_descriptor_set_layout
+    };
+    if (auto res =
+            vkAllocateDescriptorSets(ctx.device, &model_set_alloc_info, &vk_descriptor_set_model);
+        res != VK_SUCCESS)
+    {
+        std::cerr << "Failed to allocate model descriptor sets, code: " << res << ".\n";
+        return false;
+    };
+    const VkDescriptorBufferInfo model_uniform_buffer_descriptor_info{
+        .buffer = model_uniforms_buffer,
+        .offset = 0,
+        .range = sizeof(ModelUniform),
+    };
+    const VkWriteDescriptorSet model_descriptor_writes[] = {
         {
-            std::cerr << "Failed to allocate model descriptor sets, code: " << res << ".\n";
-            return false;
-        };
-        const VkDescriptorBufferInfo model_uniform_buffer_descriptor_info{
-            .buffer = model_uniforms_buffer,
-            .offset = i * sizeof(ModelUniform),
-            .range = sizeof(ModelUniform),
-        };
-        const VkWriteDescriptorSet model_descriptor_writes[] = {
-            {
-                .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-                .dstSet = object_resources[i].descriptor_set,
-                .dstBinding = 0,
-                .descriptorCount = 1,
-                .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
-                .pBufferInfo = &model_uniform_buffer_descriptor_info,
-            },
-        };
-        vkUpdateDescriptorSets(ctx.device, std::size(model_descriptor_writes),
-                               model_descriptor_writes, 0, nullptr);
-    }
+            .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+            .dstSet = vk_descriptor_set_model,
+            .dstBinding = 0,
+            .descriptorCount = 1,
+            .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC,
+            .pBufferInfo = &model_uniform_buffer_descriptor_info,
+        },
+    };
+    vkUpdateDescriptorSets(ctx.device, std::size(model_descriptor_writes), model_descriptor_writes,
+                           0, nullptr);
+
     VkGraphicsPipelineCreateInfo pipelineInfo{
         .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
         .stageCount = 2,
@@ -825,6 +842,7 @@ bool initialize() {
         std::cerr << "Failed to create graphics pipeline, code: " << res << ".\n";
         return false;
     }
+    std::cerr << "Graphical pipeline was builded" << std::endl;
     vkDestroyShaderModule(ctx.device, vk_vertex_shader, nullptr);
     vkDestroyShaderModule(ctx.device, vk_frag_shader, nullptr);
     return true;
@@ -1148,7 +1166,8 @@ void update([[maybe_unused]] double time) {
         obj.animator.update(delta_time);
         const auto model_mtrx = obj.get_transform_matrix();
         if (model_uniforms_buffer_memory) {
-            auto *uniform_buffer_data_ptr = model_uniforms_buffer_memory + i;
+            auto *uniform_buffer_data_ptr = reinterpret_cast<ModelUniform *>(
+                model_uniforms_buffer_memory + (i * vk_buffer_model_uniforms_sizeof));
             uniform_buffer_data_ptr->model = model_mtrx;
             uniform_buffer_data_ptr->albedo = material.albedo;
             uniform_buffer_data_ptr->specular_color = material.specular_color;
@@ -1221,13 +1240,13 @@ void render(const graphics::internal::FrameData &fd) {
     vkCmdBindDescriptorSets(fd.command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_layout, 0,
                             1, &scene_descriptor_set, 0, nullptr);
 
-    for (size_t i{}; i < object_resources.size(); ++i) {
+    for (size_t i{}; i < scene.objects.size(); ++i) {
         if (!scene.objects[i].visible || scene.objects[i].special_type != 0) {
             continue;
         }
-
+        uint32_t offset = i * vk_buffer_model_uniforms_sizeof;
         vkCmdBindDescriptorSets(fd.command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_layout,
-                                1, 1, &object_resources[i].descriptor_set, 0, nullptr);
+                                1, 1, &vk_descriptor_set_model, 1, &offset); // 0, 1,?
         vkCmdDrawIndexed(
             fd.command_buffer,
             static_cast<uint32_t>(scene.meshes[scene.objects[i].mesh_id].indices.size()), 1,
@@ -1237,38 +1256,27 @@ void render(const graphics::internal::FrameData &fd) {
 
     uint32_t lights_count = static_cast<uint32_t>(scene.point_lights.size());
     if (scene.point_lights_visible && lights_count > 0) {
+        uint32_t offset{ 0 };
         vkCmdBindDescriptorSets(fd.command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_layout,
-                                1, 1, &object_resources[0].descriptor_set, 0, nullptr);
+                                1, 1, &vk_descriptor_set_model, 1, &offset);
+
         vkCmdDrawIndexed(fd.command_buffer, static_cast<uint32_t>(scene.meshes[0].indices.size()),
                          lights_count, scene.meshes[0].indices_offset,
                          scene.meshes[0].vertices_offset, 0);
     }
     uint32_t spot_lights_count = static_cast<uint32_t>(scene.spot_lights.size());
     if (scene.spot_lights_visible && spot_lights_count > 0) {
-        vkCmdBindDescriptorSets(fd.command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_layout,
-                                1, 1, &object_resources[1].descriptor_set, 0, nullptr);
-        const uint32_t spot_light_inner_mesh_id = 1;
-        vkCmdDrawIndexed(
-            fd.command_buffer,
-            static_cast<uint32_t>(scene.meshes[spot_light_inner_mesh_id].indices.size()),
-            spot_lights_count, scene.meshes[spot_light_inner_mesh_id].indices_offset,
-            scene.meshes[spot_light_inner_mesh_id].vertices_offset, 0);
-        vkCmdBindDescriptorSets(fd.command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_layout,
-                                1, 1, &object_resources[2].descriptor_set, 0, nullptr);
-        const uint32_t spot_light_outer_mesh_id = 1;
-        vkCmdDrawIndexed(
-            fd.command_buffer,
-            static_cast<uint32_t>(scene.meshes[spot_light_outer_mesh_id].indices.size()),
-            spot_lights_count, scene.meshes[spot_light_outer_mesh_id].indices_offset,
-            scene.meshes[spot_light_outer_mesh_id].vertices_offset, 0);
-        vkCmdBindDescriptorSets(fd.command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_layout,
-                                1, 1, &object_resources[3].descriptor_set, 0, nullptr);
-        const uint32_t spot_light_point_mesh_id = 0;
-        vkCmdDrawIndexed(
-            fd.command_buffer,
-            static_cast<uint32_t>(scene.meshes[spot_light_point_mesh_id].indices.size()),
-            spot_lights_count, scene.meshes[spot_light_point_mesh_id].indices_offset,
-            scene.meshes[spot_light_point_mesh_id].vertices_offset, 0);
+        const uint32_t mesh_ids[3] = { 1, 1, 0 }; // inner, outer, point
+        const uint32_t obj_idxs[3] = { 1, 2, 3 };
+        for (int m = 0; m < 3; ++m) {
+            uint32_t offset = static_cast<uint32_t>(obj_idxs[m] * vk_buffer_model_uniforms_sizeof);
+            vkCmdBindDescriptorSets(fd.command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                                    pipeline_layout, 1, 1, &vk_descriptor_set_model, 1, &offset);
+            vkCmdDrawIndexed(fd.command_buffer,
+                             static_cast<uint32_t>(scene.meshes[mesh_ids[m]].indices.size()),
+                             spot_lights_count, scene.meshes[mesh_ids[m]].indices_offset,
+                             scene.meshes[mesh_ids[m]].vertices_offset, 0);
+        }
     }
     vkCmdEndRenderPass(fd.command_buffer);
     vkEndCommandBuffer(fd.command_buffer);
