@@ -51,238 +51,7 @@ VmaAllocation vk_buffer_staging_allocation{};
 uint8_t *vk_buffer_staging_memory{};
 VkDeviceSize vk_buffer_staging_offset{};
 
-bool add_texture(graphics::internal::Context &ctx, const Texture &texture) {
-    VkImageCreateInfo image_info = {
-        .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
-        .imageType = VK_IMAGE_TYPE_2D,
-        .format = VK_FORMAT_R8G8B8A8_UNORM,
-        .extent = {
-            .width = texture.get_width(),
-            .height = texture.get_height(),
-            .depth = 1,
-        },
-        .mipLevels = 1,
-        .arrayLayers = 1,
-        .samples = VK_SAMPLE_COUNT_1_BIT,
-        .tiling = VK_IMAGE_TILING_OPTIMAL,
-        .usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT |
-                VK_IMAGE_USAGE_SAMPLED_BIT,
-        .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
-        .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
-    };
-
-    VmaAllocationCreateInfo image_allocation_info = {
-        .usage = VMA_MEMORY_USAGE_GPU_ONLY,
-    };
-
-    VmaAllocationInfo image_allocation_result = {};
-
-    if (vmaCreateImage(ctx.allocator, &image_info, &image_allocation_info,
-                       /* VkImage */ &vk_image, &vk_image_allocation,
-                       &image_allocation_result) != VK_SUCCESS)
-    {
-        std::cerr << "Failed to create and allocate Vulkan image\n";
-        return false;
-    }
-
-    VkImageViewCreateInfo image_view_info{
-        .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
-        .image = vk_image,
-        .viewType = VK_IMAGE_VIEW_TYPE_2D,
-        .format = VK_FORMAT_R8G8B8A8_UNORM,
-        .subresourceRange = {
-            .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
-            .baseMipLevel = 0,
-            .levelCount = 1,
-            .baseArrayLayer = 0,
-            .layerCount = 1,
-        },
-    };
-
-    if (vkCreateImageView(ctx.device, &image_view_info, nullptr, &vk_image_view) != VK_SUCCESS) {
-        std::cerr << "Failed to create Vulkan image view\n";
-        return false;
-    }
-
-    VkSamplerCreateInfo image_sampler_info = {
-        .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
-        .magFilter = VK_FILTER_LINEAR,
-        .minFilter = VK_FILTER_LINEAR,
-        .mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST,
-        .addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
-        .addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
-    };
-
-    if (vkCreateSampler(ctx.device, &image_sampler_info, nullptr, &vk_image_sampler) != VK_SUCCESS)
-    {
-        std::cerr << "Failed to create Vulkan image sampler\n";
-        return false;
-    }
-
-    const VkBufferCreateInfo staging_buffer_info = {
-        .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
-        .size = 128 * 1024 * 1024,
-        .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-        .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
-    };
-
-    const VmaAllocationCreateInfo staging_buffer_allocation_info = {
-        .flags = VMA_ALLOCATION_CREATE_MAPPED_BIT |
-                 VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT,
-        .usage = VMA_MEMORY_USAGE_AUTO,
-    };
-
-    if (vmaCreateBuffer(ctx.allocator, &staging_buffer_info, &staging_buffer_allocation_info,
-                        &vk_buffer_staging, &vk_buffer_staging_allocation, nullptr) != VK_SUCCESS)
-    {
-        std::cerr << "Failed to create and allocate Vulkan staging buffer\n";
-        return false;
-    }
-
-    if (vmaMapMemory(ctx.allocator, vk_buffer_staging_allocation,
-                     (void **)&vk_buffer_staging_memory) != VK_SUCCESS)
-    {
-        std::cerr << "Failed to map staging buffer memory\n";
-        return false;
-    }
-
-    vk_image_host_memory_offset = vk_buffer_staging_offset;
-
-    memcpy(vk_buffer_staging_memory + vk_buffer_staging_offset, texture.get_pixels().data(),
-           image_allocation_result.size); //
-
-    vk_buffer_staging_offset += image_allocation_result.size;
-
-    VkCommandPoolCreateInfo command_pool_info = {
-        .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
-        .queueFamilyIndex = ctx.graphics_queue_index,
-    };
-
-    VkCommandPool vk_command_pool = VK_NULL_HANDLE;
-
-    if (vkCreateCommandPool(ctx.device, &command_pool_info, nullptr, &vk_command_pool) !=
-        VK_SUCCESS)
-    {
-        std::cerr << "Failed to create Vulkan command pool\n";
-        return false;
-    }
-
-    VkCommandBufferAllocateInfo command_buffer_info = {
-        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
-        .commandPool = vk_command_pool,
-        .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
-        .commandBufferCount = 1,
-    };
-
-    VkCommandBuffer oneshot_command_buffer = VK_NULL_HANDLE;
-
-    if (vkAllocateCommandBuffers(ctx.device, &command_buffer_info, &oneshot_command_buffer) !=
-        VK_SUCCESS)
-    {
-        std::cerr << "Failed to allocate Vulkan command buffer from pool\n";
-        return false;
-    }
-
-    VkCommandBufferBeginInfo oneshot_begin = {
-        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
-        .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
-    };
-
-    if (vkBeginCommandBuffer(oneshot_command_buffer, &oneshot_begin) != VK_SUCCESS) {
-        std::cerr << "Failed to begin recording of a one-shot command buffer\n";
-        return false;
-    }
-
-    VkImageMemoryBarrier undef_to_transfer = {
-        .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
-        .srcAccessMask = 0,
-        .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
-        .oldLayout = VK_IMAGE_LAYOUT_UNDEFINED,
-        .newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-        .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-        .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-        .image = vk_image,
-        .subresourceRange = {
-            .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
-            .baseMipLevel = 0,
-            .levelCount = 1,
-            .baseArrayLayer = 0,
-            .layerCount = 1,
-        },
-    };
-
-    vkCmdPipelineBarrier(oneshot_command_buffer,
-                         /* srcStageMask = */ VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
-                         /* dstStageMask = */ VK_PIPELINE_STAGE_TRANSFER_BIT,
-                         /* dependencyFlags = */ 0,
-                         /* VkMemoryBarrier[] */ 0, nullptr,
-                         /* VkBuferMemoryBarrier[] */ 0, nullptr,
-                         /* VkImageMemoryBarrier */ 1, &undef_to_transfer);
-
-    uint32_t image_memory_offset{ 0 };
-
-    VkBufferImageCopy image_copy_region = {
-        .bufferOffset = image_memory_offset,
-        .bufferRowLength = 0,
-        .bufferImageHeight = 0,
-        .imageSubresource = {
-            .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
-            .mipLevel = 0,
-            .baseArrayLayer = 0,
-            .layerCount = 1,
-        },
-        .imageOffset = { 0, 0, 0 },
-        .imageExtent = { texture.get_width(), texture.get_height(), 1 },
-    };
-
-    vkCmdCopyBufferToImage(oneshot_command_buffer, vk_buffer_staging, vk_image,
-                           VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &image_copy_region);
-
-    VkImageMemoryBarrier transfer_to_sampled = {
-        .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
-        .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
-        .dstAccessMask = VK_ACCESS_SHADER_READ_BIT,
-        .oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-        .newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-        .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-        .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-        .image = vk_image,
-        .subresourceRange = {
-            .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
-            .baseMipLevel = 0,
-            .levelCount = 1,
-            .baseArrayLayer = 0,
-            .layerCount = 1,
-        },
-    };
-
-    vkCmdPipelineBarrier(oneshot_command_buffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                         VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1,
-                         &transfer_to_sampled);
-
-    vkEndCommandBuffer(oneshot_command_buffer);
-
-    VkFence oneshot_fence = VK_NULL_HANDLE;
-    VkFenceCreateInfo oneshot_fence_info = { VK_STRUCTURE_TYPE_FENCE_CREATE_INFO };
-
-    if (vkCreateFence(ctx.device, &oneshot_fence_info, nullptr, &oneshot_fence) != VK_SUCCESS) {
-        std::cerr << "Failed to create Vulkan one-shot buffer submit fence\n";
-        return false;
-    }
-
-    VkSubmitInfo oneshot_submit_info = {
-        .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
-        .commandBufferCount = 1,
-        .pCommandBuffers = &oneshot_command_buffer,
-    };
-
-    vkQueueSubmit(ctx.graphics_queue, 1, &oneshot_submit_info, oneshot_fence);
-    vkWaitForFences(ctx.device, 1, &oneshot_fence, VK_TRUE, UINT64_MAX);
-
-    // vkDestroyFence(ctx.device, oneshot_fence, nullptr);
-    // vkDestroyCommandPool(ctx.device, vk_command_pool, nullptr);
-    // vmaDestroyBuffer(ctx.allocator, vk_buffer_staging, vk_buffer_staging_allocation);
-}
+// bool add_texture(graphics::internal::Context &ctx, const Texture &texture) {}
 
 VkShaderModule loadShaderModule(const std::string &filename, VkDevice device) {
     std::ifstream file(filename, std::ios::binary | std::ios::ate);
@@ -329,11 +98,10 @@ bool initialize() {
     const VkBufferCreateInfo vertex_buffer_info{
         .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
         .size = vertices_size,
-        .usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
+        .usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
         .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
     };
     const VmaAllocationCreateInfo vertex_buffer_alloc_info = {
-        .flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT,
         .usage = VMA_MEMORY_USAGE_AUTO,
     };
     if (auto res = vmaCreateBuffer(ctx.allocator, &vertex_buffer_info, &vertex_buffer_alloc_info,
@@ -343,25 +111,24 @@ bool initialize() {
         std::cerr << "Failed to create vertex buffer, code: " << res << ".\n";
         return false;
     }
-    Vertex *vk_vertex_buffer_memory;
-    if (auto res = vmaMapMemory(ctx.allocator, vk_vertex_buffer_allocation,
-                                (void **)&vk_vertex_buffer_memory);
-        res != VK_SUCCESS)
-    {
-        std::cerr << "Failed to map vertex buffer memory, code: " << res << ".\n";
-        return false;
-    }
-    memcpy(vk_vertex_buffer_memory, vertices, vertices_size);
-    vmaUnmapMemory(ctx.allocator, vk_vertex_buffer_allocation);
+    // Vertex *vk_vertex_buffer_memory;
+    // if (auto res = vmaMapMemory(ctx.allocator, vk_vertex_buffer_allocation,
+    //                             (void **)&vk_vertex_buffer_memory);
+    //     res != VK_SUCCESS)
+    // {
+    //     std::cerr << "Failed to map vertex buffer memory, code: " << res << ".\n";
+    //     return false;
+    // }
+    // memcpy(vk_vertex_buffer_memory, vertices, vertices_size);
+    // vmaUnmapMemory(ctx.allocator, vk_vertex_buffer_allocation);
 
     const VkBufferCreateInfo index_buffer_info{
         .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
         .size = indices_size,
-        .usage = VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
+        .usage = VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
         .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
     };
     const VmaAllocationCreateInfo index_buffer_alloc_info = {
-        .flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT,
         .usage = VMA_MEMORY_USAGE_AUTO,
     };
     if (auto res = vmaCreateBuffer(ctx.allocator, &index_buffer_info, &index_buffer_alloc_info,
@@ -371,16 +138,16 @@ bool initialize() {
         std::cerr << "Failed to create index buffer, code: " << res << ".\n";
         return false;
     }
-    uint32_t *vk_index_buffer_memory;
-    if (auto res = vmaMapMemory(ctx.allocator, vk_index_buffer_allocation,
-                                (void **)&vk_index_buffer_memory);
-        res != VK_SUCCESS)
-    {
-        std::cerr << "Failed to map index buffer memory, code: " << res << ".\n";
-        return false;
-    }
-    memcpy(vk_index_buffer_memory, indices, indices_size);
-    vmaUnmapMemory(ctx.allocator, vk_index_buffer_allocation);
+    // uint32_t *vk_index_buffer_memory;
+    // if (auto res = vmaMapMemory(ctx.allocator, vk_index_buffer_allocation,
+    //                             (void **)&vk_index_buffer_memory);
+    //     res != VK_SUCCESS)
+    // {
+    //     std::cerr << "Failed to map index buffer memory, code: " << res << ".\n";
+    //     return false;
+    // }
+    // memcpy(vk_index_buffer_memory, indices, indices_size);
+    // vmaUnmapMemory(ctx.allocator, vk_index_buffer_allocation);
 
     VkShaderModule vk_vertex_shader = loadShaderModule(VERT_SHADER_FILENAME, ctx.device);
     if (vk_vertex_shader == VK_NULL_HANDLE) {
@@ -715,7 +482,271 @@ bool initialize() {
     }
 
     const auto texture = Texture::load_png("../../assets/textures/bricks256.png");
-    add_texture(ctx, texture);
+    // add_texture(ctx, texture);
+    VkImageCreateInfo image_info = {
+        .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+        .imageType = VK_IMAGE_TYPE_2D,
+        .format = VK_FORMAT_R8G8B8A8_UNORM,
+        .extent = {
+            .width = texture.get_width(),
+            .height = texture.get_height(),
+            .depth = 1,
+        },
+        .mipLevels = 1,
+        .arrayLayers = 1,
+        .samples = VK_SAMPLE_COUNT_1_BIT,
+        .tiling = VK_IMAGE_TILING_OPTIMAL,
+        .usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT |
+                VK_IMAGE_USAGE_SAMPLED_BIT,
+        .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+        .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
+    };
+
+    VmaAllocationCreateInfo image_allocation_info = {
+        .usage = VMA_MEMORY_USAGE_GPU_ONLY,
+    };
+
+    VmaAllocationInfo image_allocation_result = {};
+
+    if (vmaCreateImage(ctx.allocator, &image_info, &image_allocation_info,
+                       /* VkImage */ &vk_image, &vk_image_allocation,
+                       &image_allocation_result) != VK_SUCCESS)
+    {
+        std::cerr << "Failed to create and allocate Vulkan image\n";
+        return false;
+    }
+
+    VkImageViewCreateInfo image_view_info{
+        .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
+        .image = vk_image,
+        .viewType = VK_IMAGE_VIEW_TYPE_2D,
+        .format = VK_FORMAT_R8G8B8A8_UNORM,
+        .subresourceRange = {
+            .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+            .baseMipLevel = 0,
+            .levelCount = 1,
+            .baseArrayLayer = 0,
+            .layerCount = 1,
+        },
+    };
+
+    if (vkCreateImageView(ctx.device, &image_view_info, nullptr, &vk_image_view) != VK_SUCCESS) {
+        std::cerr << "Failed to create Vulkan image view\n";
+        return false;
+    }
+
+    VkSamplerCreateInfo image_sampler_info = {
+        .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
+        .magFilter = VK_FILTER_LINEAR,
+        .minFilter = VK_FILTER_LINEAR,
+        .mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST,
+        .addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+        .addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+    };
+
+    if (vkCreateSampler(ctx.device, &image_sampler_info, nullptr, &vk_image_sampler) != VK_SUCCESS)
+    {
+        std::cerr << "Failed to create Vulkan image sampler\n";
+        return false;
+    }
+
+    const VkBufferCreateInfo staging_buffer_info = {
+        .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+        .size = 128 * 1024 * 1024,
+        .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+        .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+    };
+
+    const VmaAllocationCreateInfo staging_buffer_allocation_info = {
+        .flags = VMA_ALLOCATION_CREATE_MAPPED_BIT |
+                 VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT,
+        .usage = VMA_MEMORY_USAGE_AUTO,
+    };
+
+    if (vmaCreateBuffer(ctx.allocator, &staging_buffer_info, &staging_buffer_allocation_info,
+                        &vk_buffer_staging, &vk_buffer_staging_allocation, nullptr) != VK_SUCCESS)
+    {
+        std::cerr << "Failed to create and allocate Vulkan staging buffer\n";
+        return false;
+    }
+
+    if (vmaMapMemory(ctx.allocator, vk_buffer_staging_allocation,
+                     (void **)&vk_buffer_staging_memory) != VK_SUCCESS)
+    {
+        std::cerr << "Failed to map staging buffer memory\n";
+        return false;
+    }
+
+    vk_image_host_memory_offset = vk_buffer_staging_offset;
+
+    memcpy(vk_buffer_staging_memory + vk_buffer_staging_offset, texture.get_pixels().data(),
+           image_allocation_result.size); //
+
+    vk_buffer_staging_offset += image_allocation_result.size;
+
+    VkCommandPoolCreateInfo command_pool_info = {
+        .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
+        .queueFamilyIndex = ctx.graphics_queue_index,
+    };
+
+    VkCommandPool vk_command_pool = VK_NULL_HANDLE;
+
+    if (vkCreateCommandPool(ctx.device, &command_pool_info, nullptr, &vk_command_pool) !=
+        VK_SUCCESS)
+    {
+        std::cerr << "Failed to create Vulkan command pool\n";
+        return false;
+    }
+
+    VkCommandBufferAllocateInfo command_buffer_info = {
+        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
+        .commandPool = vk_command_pool,
+        .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
+        .commandBufferCount = 1,
+    };
+
+    VkCommandBuffer oneshot_command_buffer = VK_NULL_HANDLE;
+
+    if (vkAllocateCommandBuffers(ctx.device, &command_buffer_info, &oneshot_command_buffer) !=
+        VK_SUCCESS)
+    {
+        std::cerr << "Failed to allocate Vulkan command buffer from pool\n";
+        return false;
+    }
+
+    VkCommandBufferBeginInfo oneshot_begin = {
+        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
+        .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
+    };
+
+    if (vkBeginCommandBuffer(oneshot_command_buffer, &oneshot_begin) != VK_SUCCESS) {
+        std::cerr << "Failed to begin recording of a one-shot command buffer\n";
+        return false;
+    }
+
+    VkImageMemoryBarrier undef_to_transfer = {
+        .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+        .srcAccessMask = 0,
+        .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
+        .oldLayout = VK_IMAGE_LAYOUT_UNDEFINED,
+        .newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+        .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+        .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+        .image = vk_image,
+        .subresourceRange = {
+            .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+            .baseMipLevel = 0,
+            .levelCount = 1,
+            .baseArrayLayer = 0,
+            .layerCount = 1,
+        },
+    };
+
+    vkCmdPipelineBarrier(oneshot_command_buffer,
+                         /* srcStageMask = */ VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                         /* dstStageMask = */ VK_PIPELINE_STAGE_TRANSFER_BIT,
+                         /* dependencyFlags = */ 0,
+                         /* VkMemoryBarrier[] */ 0, nullptr,
+                         /* VkBuferMemoryBarrier[] */ 0, nullptr,
+                         /* VkImageMemoryBarrier */ 1, &undef_to_transfer);
+
+    uint32_t image_memory_offset{ 0 };
+
+    VkBufferImageCopy image_copy_region = {
+        .bufferOffset = image_memory_offset,
+        .bufferRowLength = 0,
+        .bufferImageHeight = 0,
+        .imageSubresource = {
+            .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+            .mipLevel = 0,
+            .baseArrayLayer = 0,
+            .layerCount = 1,
+        },
+        .imageOffset = { 0, 0, 0 },
+        .imageExtent = { texture.get_width(), texture.get_height(), 1 },
+    };
+
+    vkCmdCopyBufferToImage(oneshot_command_buffer, vk_buffer_staging, vk_image,
+                           VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &image_copy_region);
+
+    VkImageMemoryBarrier transfer_to_sampled = {
+        .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+        .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
+        .dstAccessMask = VK_ACCESS_SHADER_READ_BIT,
+        .oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+        .newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+        .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+        .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+        .image = vk_image,
+        .subresourceRange = {
+            .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+            .baseMipLevel = 0,
+            .levelCount = 1,
+            .baseArrayLayer = 0,
+            .layerCount = 1,
+        },
+    };
+
+    vkCmdPipelineBarrier(oneshot_command_buffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                         VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1,
+                         &transfer_to_sampled);
+    // copy vertices
+    const VkDeviceSize vertices_offset = vk_buffer_staging_offset;
+
+    memcpy(vk_buffer_staging_memory + vk_buffer_staging_offset, vertices, vertices_size);
+
+    vk_buffer_staging_offset += vertices_size;
+
+    const VkBufferCopy vertex_buffer_copy = {
+        .srcOffset = vertices_offset,
+        .dstOffset = 0,
+        .size = vertices_size,
+    };
+    vkCmdCopyBuffer(oneshot_command_buffer, vk_buffer_staging, vk_vertex_buffer, 1,
+                    &vertex_buffer_copy);
+    // end copy vertices
+    // copy indices
+
+    const VkDeviceSize indices_offset = vk_buffer_staging_offset;
+
+    memcpy(vk_buffer_staging_memory + vk_buffer_staging_offset, indices, indices_size);
+
+    vk_buffer_staging_offset += indices_size;
+
+    const VkBufferCopy index_buffer_copy = {
+        .srcOffset = indices_offset,
+        .dstOffset = 0,
+        .size = indices_size,
+    };
+    vkCmdCopyBuffer(oneshot_command_buffer, vk_buffer_staging, vk_index_buffer, 1,
+                    &index_buffer_copy);
+
+    // end copy indices
+
+    vkEndCommandBuffer(oneshot_command_buffer);
+
+    VkFence oneshot_fence = VK_NULL_HANDLE;
+    VkFenceCreateInfo oneshot_fence_info = { VK_STRUCTURE_TYPE_FENCE_CREATE_INFO };
+
+    if (vkCreateFence(ctx.device, &oneshot_fence_info, nullptr, &oneshot_fence) != VK_SUCCESS) {
+        std::cerr << "Failed to create Vulkan one-shot buffer submit fence\n";
+        return false;
+    }
+
+    VkSubmitInfo oneshot_submit_info = {
+        .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
+        .commandBufferCount = 1,
+        .pCommandBuffers = &oneshot_command_buffer,
+    };
+
+    vkQueueSubmit(ctx.graphics_queue, 1, &oneshot_submit_info, oneshot_fence);
+    vkWaitForFences(ctx.device, 1, &oneshot_fence, VK_TRUE, UINT64_MAX);
+
+    // vkDestroyFence(ctx.device, oneshot_fence, nullptr);
+    // vkDestroyCommandPool(ctx.device, vk_command_pool, nullptr);
+    // vmaDestroyBuffer(ctx.allocator, vk_buffer_staging, vk_buffer_staging_allocation);
+
+    // ////
 
     const VkDescriptorSetAllocateInfo scene_set_alloc_info{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
