@@ -28,6 +28,7 @@ add_executable(${PROJECT_NAME}
 	source/scene_example.cpp
 	source/plane_mesh.cpp
 	source/libs/lodepng/lodepng.cpp
+	source/libs/stb_image/stb_image.cpp
 )
 
 if(LINUX)

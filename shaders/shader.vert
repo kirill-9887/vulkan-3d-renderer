@@ -11,14 +11,6 @@ layout(std140, set = 0, binding = 0) uniform SceneUniform {
     float cone_len;
 } scene_uniform;
 
-layout(std140, set = 1, binding = 0) uniform ModelUniform {
-    mat4 model;
-    vec4 albedo;
-    vec4 specular_color;
-    float time;
-    int special_type;
-} model_uniform;
-
 struct PointLight {
     vec4 color;
     vec3 position;
@@ -42,13 +34,28 @@ layout(std430, set = 0, binding = 2) readonly buffer SpotLightsBuffer {
     SpotLight lights[];
 } spot_lights;
 
+layout(std140, set = 1, binding = 0) uniform ModelUniform {
+    mat4 model;
+    vec4 albedo;
+    vec4 specular_color;
+    vec4 emissive_color;
+    int special_type;
+    int texture_idx;
+    int specular_texture_idx;
+    int emissive_texture_idx;
+    int obj_id;
+    float texture_scale;
+} model_uniform;
+
 layout(location = 0) in vec3 in_pos;
 layout(location = 1) in vec3 in_color;
 layout(location = 2) in vec3 in_norm;
+layout(location = 3) in vec2 in_uv;
 
 layout(location = 0) out vec3 out_pos;
 layout(location = 1) out vec3 out_norm;
 layout(location = 2) out vec3 out_base_color;
+layout(location = 3) out vec2 out_uv;
 
 void main() {
     vec4 world_pos;
@@ -57,7 +64,6 @@ void main() {
         world_pos = model_uniform.model * vec4(in_pos, 1.0);
         out_norm = mat3(model_uniform.model) * in_norm;
 
-        float pulse = sin(model_uniform.time * in_pos.x) * 0.5 + 0.5;
         out_base_color = in_color * model_uniform.albedo.rgb;
         break;
     }
@@ -111,6 +117,7 @@ void main() {
     }
 
     out_pos = world_pos.xyz;
+    out_uv = in_uv;
 
     gl_Position = scene_uniform.view_proj * world_pos;
 }

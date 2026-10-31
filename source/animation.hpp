@@ -1,6 +1,5 @@
 #pragma once
 
-
 #define GLM_FORCE_DEPTH_ZERO_TO_ONE
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -11,8 +10,8 @@ enum class FuncType {
 };
 
 struct Animation {
-    glm::vec3 translation_speed{ 1.0f, 1.0f, 1.0f };
-    glm::vec3 rotation_speed{ 1.0f, 1.0f, 1.0f };
+    glm::vec3 translation_speed{ 0.0f, 0.0f, 0.0f };
+    glm::vec3 rotation_speed{ 0.0f, 0.45f, 0.0f };
     glm::vec3 scale_speed{ 0.0f, 0.0f, 0.0f };
 
     glm::vec3 translation_k{ 1.0f, 1.0f, 1.0f };

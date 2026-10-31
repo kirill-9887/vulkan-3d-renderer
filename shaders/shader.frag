@@ -10,14 +10,6 @@ layout(std140, set = 0, binding = 0) uniform SceneUniform {
     int spot_lights_count;
 } scene_uniform;
 
-layout(std140, set = 1, binding = 0) uniform ModelUniform {
-    mat4 model;
-    vec4 albedo;
-    vec4 specular_color;
-    float time;
-    int special_type;
-} model_uniform;
-
 struct PointLight {
     vec4 color;
     vec3 position;
@@ -41,13 +33,31 @@ layout(std430, set = 0, binding = 2) readonly buffer SpotLightsBuffer {
     SpotLight lights[];
 } spot_lights;
 
+layout(set = 0, binding = 3) uniform sampler2D textures[10];
+
+layout(std140, set = 1, binding = 0) uniform ModelUniform {
+    mat4 model;
+    vec4 albedo;
+    vec4 specular_color;
+    vec4 emissive_color;
+    int special_type;
+    int texture_idx;
+    int specular_texture_idx;
+    int emissive_texture_idx;
+    int obj_id;
+    float texture_scale;
+} model_uniform;
+
+layout(std140, push_constant) uniform PipelineConsts {
+    bool non_trivial_sampling_enable;
+    int non_trivial_sampling_obj_id;
+    float time;
+};
+
 layout(location = 0) in vec3 in_pos;
 layout(location = 1) in vec3 in_norm;
 layout(location = 2) in vec3 in_base_color;
-
-layout (location = 3) in vec2 f_uv;
-
-layout (binding = 3) uniform sampler2D albedo_texture;
+layout(location = 3) in vec2 in_uv;
 
 layout(location = 0) out vec4 out_color;
 
@@ -75,21 +85,51 @@ vec3 calc_diffuse_and_specular(
 }
 
 void main() {
+    vec2 uv = in_uv * model_uniform.texture_scale;
     switch (model_uniform.special_type) {
     case 0: {
-        vec4 texel = texture(albedo_texture, f_uv);
-        out_color = vec4(texel.rgb, 1.0f);
-        break;
+        vec3 color;
+        if (non_trivial_sampling_enable && model_uniform.obj_id == non_trivial_sampling_obj_id) {            
+            vec2 uv1 = uv;
+            uv1.y = pow(uv1.y, 0.5);
+            uv1.y += time * 0.1;
+            uv1.y += cos(uv1.x * 10.0 + time) * 0.05;
+            vec3 tex_color_1 = texture(textures[model_uniform.texture_idx], uv1).rgb;
 
-        vec3 ambient = scene_uniform.ambient_light.w * scene_uniform.ambient_light.xyz * in_base_color;
+            vec2 uv2 = uv * 2.0;
+            uv2.x += time * 0.1;
+            uv2.y -= time * 0.1;
+            vec3 tex_color_2 = texture(textures[model_uniform.texture_idx], uv2).rgb;
+
+            vec3 tex_blended = (tex_color_1 + tex_color_2) * 0.5;
+
+            vec3 color_modulation = vec3(
+                sin(time * 1.0) * 0.5 + 0.5,
+                cos(time * 1.5) * 0.5 + 0.5,
+                sin(time * 2.0 + 1.0) * 0.5 + 0.5
+            );
+
+            color = model_uniform.albedo.rgb * tex_blended * color_modulation;
+        } else {
+            vec3 texel = texture(textures[model_uniform.texture_idx], uv).rgb;
+            color = texel * model_uniform.albedo.rgb;
+        }
+
+        vec3 ambient = scene_uniform.ambient_light.w * scene_uniform.ambient_light.xyz * color;
         
         vec3 normal = normalize(in_norm);
         vec3 light_dir = normalize(-scene_uniform.directional_light_direction.xyz);
         vec3 view_dir = normalize(scene_uniform.camera_pos.xyz - in_pos);
 
         vec3 diffuse_and_specular = calc_diffuse_and_specular(
-            in_base_color, model_uniform.specular_color.xyz, model_uniform.specular_color.w,
-            scene_uniform.directional_light.xyz, normal, light_dir, view_dir, scene_uniform.directional_light.w
+            color,
+            model_uniform.specular_color.xyz * texture(textures[model_uniform.specular_texture_idx], uv).rgb,
+            model_uniform.specular_color.w,
+            scene_uniform.directional_light.xyz,
+            normal,
+            light_dir,
+            view_dir,
+            scene_uniform.directional_light.w
         );
         
         vec3 final_color = ambient + diffuse_and_specular;
@@ -103,7 +143,7 @@ void main() {
             vec3 light_dir = normalize(light_vec);
 
             vec3 diffuse_and_specular = calc_diffuse_and_specular(
-                in_base_color, model_uniform.specular_color.xyz, model_uniform.specular_color.w,
+                color, model_uniform.specular_color.xyz, model_uniform.specular_color.w,
                 light.color.xyz, normal, light_dir, view_dir, light.color.w
             );
             
@@ -132,12 +172,15 @@ void main() {
             }
 
             vec3 diffuse_and_specular = calc_diffuse_and_specular(
-                in_base_color, model_uniform.specular_color.xyz, model_uniform.specular_color.w,
+                color, model_uniform.specular_color.xyz, model_uniform.specular_color.w,
                 light.color_and_intensity.xyz, normal, light_dir, view_dir, light.color_and_intensity.w
             );
 
             final_color += attenuation * diffuse_and_specular;
         }
+
+        vec3 emissive_color = model_uniform.emissive_color.rgb * texture(textures[model_uniform.emissive_texture_idx], uv).rgb;
+        final_color += model_uniform.emissive_color.w * emissive_color;
 
         out_color = vec4(final_color / (final_color + 1.0), 1.0);
         break;

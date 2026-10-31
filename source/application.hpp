@@ -36,10 +36,15 @@ struct ModelUniform {
     glm::mat4 model;
     glm::vec4 albedo;
     glm::vec4 specular_color;
-    float time;
+    glm::vec4 emissive_color;
     int32_t special_type;
-    float pad1;
+    int32_t texture_idx;
+    int32_t specular_texture_idx;
+    int32_t emissive_texture_idx;
+    int32_t obj_id;
+    float texture_scale;
     float pad2;
+    float pad3;
 };
 
 struct PointLightData {
@@ -57,7 +62,23 @@ struct SpotLightData {
     float outer_angle;
 };
 
+struct PipelineConsts {
+    VkBool32 non_trivial_sampling_enable;
+    uint32_t non_trivial_sampling_obj_id;
+    float time;
+};
+
+struct VulkanTexture {
+    VkImage image = VK_NULL_HANDLE;
+    VmaAllocation allocation = VK_NULL_HANDLE;
+    VkImageView view = VK_NULL_HANDLE;
+    VkSampler sampler = VK_NULL_HANDLE;
+
+    VkDeviceSize staging_offset = 0;
+};
+
 inline Scene scene{};
+inline std::vector<Texture> src_textures{};
 
 bool initialize();
 void shutdown();

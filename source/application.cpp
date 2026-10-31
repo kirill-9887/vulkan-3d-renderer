@@ -39,19 +39,10 @@ SpotLightData *spot_lights_buffer_memory{};
 
 VkDescriptorSet scene_descriptor_set{};
 
-VkImage vk_image{};
-VkImageView vk_image_view{};
-VmaAllocation vk_image_allocation{};
-VkDeviceSize vk_image_host_memory_offset{};
-
-VkSampler vk_image_sampler{};
-
 VkBuffer vk_buffer_staging{};
 VmaAllocation vk_buffer_staging_allocation{};
 uint8_t *vk_buffer_staging_memory{};
 VkDeviceSize vk_buffer_staging_offset{};
-
-// bool add_texture(graphics::internal::Context &ctx, const Texture &texture) {}
 
 VkShaderModule loadShaderModule(const std::string &filename, VkDevice device) {
     std::ifstream file(filename, std::ios::binary | std::ios::ate);
@@ -85,6 +76,17 @@ bool initialize() {
 
     auto &ctx = graphics::internal::context;
 
+    src_textures.push_back(Texture::white_texture());
+    src_textures.push_back(Texture::black_texture());
+    src_textures.push_back(Texture::load_image("../../assets/textures/paving.jpg"));
+    src_textures.push_back(Texture::load_image("../../assets/textures/fabric.jpg"));
+    src_textures.push_back(Texture::load_image("../../assets/textures/bricks.jpg"));
+    src_textures.push_back(Texture::load_image("../../assets/textures/bricks_gray.png"));
+    src_textures.push_back(Texture::load_image("../../assets/textures/marble.jpg"));
+    src_textures.push_back(Texture::load_image("../../assets/textures/wood.jpg"));
+    src_textures.push_back(Texture::load_image("../../assets/textures/lava.jpg"));
+    src_textures.push_back(Texture::load_image("../../assets/textures/lava_emission.jpg"));
+
     const auto mesh_info = scene.get_vertexes_info();
     const auto &vertices_vector = mesh_info.vertices;
     const auto &indices_vector = mesh_info.indices;
@@ -111,16 +113,6 @@ bool initialize() {
         std::cerr << "Failed to create vertex buffer, code: " << res << ".\n";
         return false;
     }
-    // Vertex *vk_vertex_buffer_memory;
-    // if (auto res = vmaMapMemory(ctx.allocator, vk_vertex_buffer_allocation,
-    //                             (void **)&vk_vertex_buffer_memory);
-    //     res != VK_SUCCESS)
-    // {
-    //     std::cerr << "Failed to map vertex buffer memory, code: " << res << ".\n";
-    //     return false;
-    // }
-    // memcpy(vk_vertex_buffer_memory, vertices, vertices_size);
-    // vmaUnmapMemory(ctx.allocator, vk_vertex_buffer_allocation);
 
     const VkBufferCreateInfo index_buffer_info{
         .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
@@ -138,16 +130,6 @@ bool initialize() {
         std::cerr << "Failed to create index buffer, code: " << res << ".\n";
         return false;
     }
-    // uint32_t *vk_index_buffer_memory;
-    // if (auto res = vmaMapMemory(ctx.allocator, vk_index_buffer_allocation,
-    //                             (void **)&vk_index_buffer_memory);
-    //     res != VK_SUCCESS)
-    // {
-    //     std::cerr << "Failed to map index buffer memory, code: " << res << ".\n";
-    //     return false;
-    // }
-    // memcpy(vk_index_buffer_memory, indices, indices_size);
-    // vmaUnmapMemory(ctx.allocator, vk_index_buffer_allocation);
 
     VkShaderModule vk_vertex_shader = loadShaderModule(VERT_SHADER_FILENAME, ctx.device);
     if (vk_vertex_shader == VK_NULL_HANDLE) {
@@ -201,6 +183,12 @@ bool initialize() {
             .binding = 0,
             .format = VK_FORMAT_R32G32B32_SFLOAT,
             .offset = offsetof(Vertex, norm),
+        },
+        {
+            .location = 3,
+            .binding = 0,
+            .format = VK_FORMAT_R32G32_SFLOAT,
+            .offset = offsetof(Vertex, uv),
         },
     };
 
@@ -284,10 +272,9 @@ bool initialize() {
             .stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
         },
         {
-            // TODO: move to model
             .binding = 3,
             .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-            .descriptorCount = 1,
+            .descriptorCount = static_cast<uint32_t>(src_textures.size()),
             .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT,
         },
     };
@@ -334,12 +321,25 @@ bool initialize() {
         return false;
     };
 
-    VkDescriptorSetLayout layouts[] = { scene_descriptor_set_layout, model_descriptor_set_layout };
-    VkPipelineLayoutCreateInfo pipeline_layout_info{
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
-        .setLayoutCount = std::size(layouts),
-        .pSetLayouts = layouts,
+    const VkPushConstantRange pipeline_push_const_range = {
+        .stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+        .offset = 0,
+        .size = (sizeof(PipelineConsts) + sizeof(uint32_t) - 1) & ~(sizeof(uint32_t) - 1),
     };
+
+    const VkDescriptorSetLayout descriptor_set_layouts[] = {
+        scene_descriptor_set_layout,
+        model_descriptor_set_layout,
+    };
+
+    const VkPipelineLayoutCreateInfo pipeline_layout_info{
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
+        .setLayoutCount = std::size(descriptor_set_layouts),
+        .pSetLayouts = descriptor_set_layouts,
+        .pushConstantRangeCount = 1,
+        .pPushConstantRanges = &pipeline_push_const_range,
+    };
+
     if (auto res =
             vkCreatePipelineLayout(ctx.device, &pipeline_layout_info, nullptr, &pipeline_layout);
         res != VK_SUCCESS)
@@ -347,7 +347,9 @@ bool initialize() {
         std::cerr << "Failed to create pipeline layout, code: " << res << ".\n";
         return false;
     }
+
     const uint32_t MAX_OBJECTS = static_cast<uint32_t>(scene.objects.size());
+
     const VkDescriptorPoolSize descriptor_pool_sizes[] = {
         {
             .type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
@@ -363,7 +365,7 @@ bool initialize() {
         },
         {
             .type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-            .descriptorCount = 8,
+            .descriptorCount = 16,
         },
     };
     const VkDescriptorPoolCreateInfo descriptor_pool_info{
@@ -481,74 +483,7 @@ bool initialize() {
         return false;
     }
 
-    const auto texture = Texture::load_png("../../assets/textures/bricks256.png");
-    // add_texture(ctx, texture);
-    VkImageCreateInfo image_info = {
-        .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
-        .imageType = VK_IMAGE_TYPE_2D,
-        .format = VK_FORMAT_R8G8B8A8_UNORM,
-        .extent = {
-            .width = texture.get_width(),
-            .height = texture.get_height(),
-            .depth = 1,
-        },
-        .mipLevels = 1,
-        .arrayLayers = 1,
-        .samples = VK_SAMPLE_COUNT_1_BIT,
-        .tiling = VK_IMAGE_TILING_OPTIMAL,
-        .usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT |
-                VK_IMAGE_USAGE_SAMPLED_BIT,
-        .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
-        .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
-    };
-
-    VmaAllocationCreateInfo image_allocation_info = {
-        .usage = VMA_MEMORY_USAGE_GPU_ONLY,
-    };
-
-    VmaAllocationInfo image_allocation_result = {};
-
-    if (vmaCreateImage(ctx.allocator, &image_info, &image_allocation_info,
-                       /* VkImage */ &vk_image, &vk_image_allocation,
-                       &image_allocation_result) != VK_SUCCESS)
-    {
-        std::cerr << "Failed to create and allocate Vulkan image\n";
-        return false;
-    }
-
-    VkImageViewCreateInfo image_view_info{
-        .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
-        .image = vk_image,
-        .viewType = VK_IMAGE_VIEW_TYPE_2D,
-        .format = VK_FORMAT_R8G8B8A8_UNORM,
-        .subresourceRange = {
-            .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
-            .baseMipLevel = 0,
-            .levelCount = 1,
-            .baseArrayLayer = 0,
-            .layerCount = 1,
-        },
-    };
-
-    if (vkCreateImageView(ctx.device, &image_view_info, nullptr, &vk_image_view) != VK_SUCCESS) {
-        std::cerr << "Failed to create Vulkan image view\n";
-        return false;
-    }
-
-    VkSamplerCreateInfo image_sampler_info = {
-        .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
-        .magFilter = VK_FILTER_LINEAR,
-        .minFilter = VK_FILTER_LINEAR,
-        .mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST,
-        .addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
-        .addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
-    };
-
-    if (vkCreateSampler(ctx.device, &image_sampler_info, nullptr, &vk_image_sampler) != VK_SUCCESS)
-    {
-        std::cerr << "Failed to create Vulkan image sampler\n";
-        return false;
-    }
+    std::vector<VulkanTexture> gpu_textures(src_textures.size());
 
     const VkBufferCreateInfo staging_buffer_info = {
         .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
@@ -577,12 +512,88 @@ bool initialize() {
         return false;
     }
 
-    vk_image_host_memory_offset = vk_buffer_staging_offset;
+    for (size_t i = 0; i < src_textures.size(); ++i) {
+        const auto &texture = src_textures[i];
+        auto &gpu_tex = gpu_textures[i];
 
-    memcpy(vk_buffer_staging_memory + vk_buffer_staging_offset, texture.get_pixels().data(),
-           image_allocation_result.size); //
+        VkDeviceSize image_data_size = texture.get_width() * texture.get_height() * 4;
 
-    vk_buffer_staging_offset += image_allocation_result.size;
+        vk_buffer_staging_offset = (vk_buffer_staging_offset + 3) & ~3;
+
+        gpu_tex.staging_offset = vk_buffer_staging_offset;
+
+        memcpy(vk_buffer_staging_memory + vk_buffer_staging_offset, texture.get_pixels().data(),
+               image_data_size);
+
+        vk_buffer_staging_offset += image_data_size;
+
+        VkImageCreateInfo image_info = {
+            .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+            .imageType = VK_IMAGE_TYPE_2D,
+            .format = VK_FORMAT_R8G8B8A8_UNORM,
+            .extent = {
+                .width = texture.get_width(),
+                .height = texture.get_height(),
+                .depth = 1,
+            },
+            .mipLevels = 1,
+            .arrayLayers = 1,
+            .samples = VK_SAMPLE_COUNT_1_BIT,
+            .tiling = VK_IMAGE_TILING_OPTIMAL,
+            .usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT |
+                    VK_IMAGE_USAGE_SAMPLED_BIT,
+            .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+            .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
+        };
+
+        VmaAllocationCreateInfo image_allocation_info = {
+            .usage = VMA_MEMORY_USAGE_GPU_ONLY,
+        };
+
+        VmaAllocationInfo image_allocation_result = {};
+
+        if (vmaCreateImage(ctx.allocator, &image_info, &image_allocation_info,
+                           /* VkImage */ &gpu_tex.image, &gpu_tex.allocation,
+                           &image_allocation_result) != VK_SUCCESS)
+        {
+            std::cerr << "Failed to create and allocate Vulkan image\n";
+            return false;
+        }
+        VkImageViewCreateInfo image_view_info{
+            .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
+            .image = gpu_tex.image,
+            .viewType = VK_IMAGE_VIEW_TYPE_2D,
+            .format = VK_FORMAT_R8G8B8A8_UNORM,
+            .subresourceRange = {
+                .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+                .baseMipLevel = 0,
+                .levelCount = 1,
+                .baseArrayLayer = 0,
+                .layerCount = 1,
+            },
+        };
+
+        if (vkCreateImageView(ctx.device, &image_view_info, nullptr, &gpu_tex.view) != VK_SUCCESS) {
+            std::cerr << "Failed to create Vulkan image view\n";
+            return false;
+        }
+
+        VkSamplerCreateInfo image_sampler_info = {
+            .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
+            .magFilter = VK_FILTER_LINEAR,
+            .minFilter = VK_FILTER_LINEAR,
+            .mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST,
+            .addressModeU = VK_SAMPLER_ADDRESS_MODE_REPEAT,
+            .addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT,
+        };
+
+        if (vkCreateSampler(ctx.device, &image_sampler_info, nullptr, &gpu_tex.sampler) !=
+            VK_SUCCESS)
+        {
+            std::cerr << "Failed to create Vulkan image sampler\n";
+            return false;
+        }
+    }
 
     VkCommandPoolCreateInfo command_pool_info = {
         .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
@@ -624,72 +635,75 @@ bool initialize() {
         return false;
     }
 
-    VkImageMemoryBarrier undef_to_transfer = {
-        .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
-        .srcAccessMask = 0,
-        .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
-        .oldLayout = VK_IMAGE_LAYOUT_UNDEFINED,
-        .newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-        .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-        .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-        .image = vk_image,
-        .subresourceRange = {
-            .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
-            .baseMipLevel = 0,
-            .levelCount = 1,
-            .baseArrayLayer = 0,
-            .layerCount = 1,
-        },
-    };
+    for (size_t i = 0; i < src_textures.size(); ++i) {
+        const auto &src_tex = src_textures[i];
+        const auto &gpu_tex = gpu_textures[i];
 
-    vkCmdPipelineBarrier(oneshot_command_buffer,
-                         /* srcStageMask = */ VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
-                         /* dstStageMask = */ VK_PIPELINE_STAGE_TRANSFER_BIT,
-                         /* dependencyFlags = */ 0,
-                         /* VkMemoryBarrier[] */ 0, nullptr,
-                         /* VkBuferMemoryBarrier[] */ 0, nullptr,
-                         /* VkImageMemoryBarrier */ 1, &undef_to_transfer);
+        VkImageMemoryBarrier undef_to_transfer = {
+            .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+            .srcAccessMask = 0,
+            .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
+            .oldLayout = VK_IMAGE_LAYOUT_UNDEFINED,
+            .newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .image = gpu_tex.image,
+            .subresourceRange = {
+                .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+                .baseMipLevel = 0,
+                .levelCount = 1,
+                .baseArrayLayer = 0,
+                .layerCount = 1,
+            },
+        };
 
-    uint32_t image_memory_offset{ 0 };
+        vkCmdPipelineBarrier(oneshot_command_buffer,
+                             /* srcStageMask = */ VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                             /* dstStageMask = */ VK_PIPELINE_STAGE_TRANSFER_BIT,
+                             /* dependencyFlags = */ 0,
+                             /* VkMemoryBarrier[] */ 0, nullptr,
+                             /* VkBuferMemoryBarrier[] */ 0, nullptr,
+                             /* VkImageMemoryBarrier */ 1, &undef_to_transfer);
 
-    VkBufferImageCopy image_copy_region = {
-        .bufferOffset = image_memory_offset,
-        .bufferRowLength = 0,
-        .bufferImageHeight = 0,
-        .imageSubresource = {
-            .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
-            .mipLevel = 0,
-            .baseArrayLayer = 0,
-            .layerCount = 1,
-        },
-        .imageOffset = { 0, 0, 0 },
-        .imageExtent = { texture.get_width(), texture.get_height(), 1 },
-    };
+        VkBufferImageCopy image_copy_region = {
+            .bufferOffset = gpu_tex.staging_offset,
+            .bufferRowLength = 0,
+            .bufferImageHeight = 0,
+            .imageSubresource = {
+                .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+                .mipLevel = 0,
+                .baseArrayLayer = 0,
+                .layerCount = 1,
+            },
+            .imageOffset = { 0, 0, 0 },
+            .imageExtent = { (uint32_t)src_tex.get_width(), (uint32_t)src_tex.get_height(), 1, },
+        };
 
-    vkCmdCopyBufferToImage(oneshot_command_buffer, vk_buffer_staging, vk_image,
-                           VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &image_copy_region);
+        vkCmdCopyBufferToImage(oneshot_command_buffer, vk_buffer_staging, gpu_tex.image,
+                               VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &image_copy_region);
 
-    VkImageMemoryBarrier transfer_to_sampled = {
-        .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
-        .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
-        .dstAccessMask = VK_ACCESS_SHADER_READ_BIT,
-        .oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-        .newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-        .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-        .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-        .image = vk_image,
-        .subresourceRange = {
-            .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
-            .baseMipLevel = 0,
-            .levelCount = 1,
-            .baseArrayLayer = 0,
-            .layerCount = 1,
-        },
-    };
+        VkImageMemoryBarrier transfer_to_sampled = {
+            .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+            .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
+            .dstAccessMask = VK_ACCESS_SHADER_READ_BIT,
+            .oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+            .newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .image = gpu_tex.image,
+            .subresourceRange = {
+                .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+                .baseMipLevel = 0,
+                .levelCount = 1,
+                .baseArrayLayer = 0,
+                .layerCount = 1,
+            },
+        };
 
-    vkCmdPipelineBarrier(oneshot_command_buffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                         VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1,
-                         &transfer_to_sampled);
+        vkCmdPipelineBarrier(oneshot_command_buffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                             VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1,
+                             &transfer_to_sampled);
+    }
     // copy vertices
     const VkDeviceSize vertices_offset = vk_buffer_staging_offset;
 
@@ -742,11 +756,14 @@ bool initialize() {
     vkQueueSubmit(ctx.graphics_queue, 1, &oneshot_submit_info, oneshot_fence);
     vkWaitForFences(ctx.device, 1, &oneshot_fence, VK_TRUE, UINT64_MAX);
 
-    // vkDestroyFence(ctx.device, oneshot_fence, nullptr);
-    // vkDestroyCommandPool(ctx.device, vk_command_pool, nullptr);
-    // vmaDestroyBuffer(ctx.allocator, vk_buffer_staging, vk_buffer_staging_allocation);
-
-    // ////
+    for (auto &texture : gpu_textures) {
+        vmaDestroyImage(ctx.allocator, texture.image, texture.allocation);
+        vkDestroyImageView(ctx.device, texture.view, nullptr);
+    }
+    vkDestroyFence(ctx.device, oneshot_fence, nullptr);
+    vkDestroyCommandPool(ctx.device, vk_command_pool, nullptr);
+    vmaUnmapMemory(ctx.allocator, vk_buffer_staging_allocation);
+    vmaDestroyBuffer(ctx.allocator, vk_buffer_staging, vk_buffer_staging_allocation);
 
     const VkDescriptorSetAllocateInfo scene_set_alloc_info{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
@@ -774,13 +791,16 @@ bool initialize() {
         .offset = 0,
         .range = sizeof(SpotLightData) * std::max(size_t(1), scene.spot_lights.size()),
     };
-    const VkDescriptorImageInfo image_infos[] = {
-        {
-            .sampler = vk_image_sampler,
-            .imageView = vk_image_view,
+
+    std::vector<VkDescriptorImageInfo> image_infos(gpu_textures.size());
+    for (size_t i = 0; i < gpu_textures.size(); ++i) {
+        image_infos[i] = {
+            .sampler = gpu_textures[i].sampler,
+            .imageView = gpu_textures[i].view,
             .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-        },
-    };
+        };
+    }
+
     const VkWriteDescriptorSet scene_descriptor_writes[] = {
         {
             .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
@@ -811,9 +831,9 @@ bool initialize() {
             .dstSet = scene_descriptor_set,
             .dstBinding = 3,
             .dstArrayElement = 0,
-            .descriptorCount = 1,
+            .descriptorCount = static_cast<uint32_t>(gpu_textures.size()),
             .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-            .pImageInfo = &image_infos[0],
+            .pImageInfo = image_infos.data(),
         },
     };
     vkUpdateDescriptorSets(ctx.device, std::size(scene_descriptor_writes), scene_descriptor_writes,
@@ -904,6 +924,9 @@ void update([[maybe_unused]] double time) {
     static double last_time{};
     const double delta_time = time - last_time;
     last_time = time;
+
+    scene.time = time;
+
     int current_proj_type = static_cast<int>(scene.projection_type);
     ImGui::Begin("Control panel");
     if (ImGui::CollapsingHeader("Camera", ImGuiTreeNodeFlags_DefaultOpen)) {
@@ -1005,8 +1028,83 @@ void update([[maybe_unused]] double time) {
                 ImGui::ColorEdit3("Specular Color", &material.specular_color.x);
                 ImGui::SliderFloat("Specular Factor", &material.specular_color.w, 1.0f, 128.0f,
                                    "%.1f");
+                if (ImGui::BeginCombo("Albedo Texture",
+                                      src_textures[material.texture_idx].get_name().c_str()))
+                {
+                    for (uint32_t i = 0; i < src_textures.size(); ++i) {
+                        const bool is_selected = (material.texture_idx == i);
+                        std::string item_name = src_textures[i].get_name().empty()
+                                                    ? "Texture #" + std::to_string(i)
+                                                    : src_textures[i].get_name();
+                        if (ImGui::Selectable(item_name.c_str(), is_selected)) {
+                            material.texture_idx = i;
+                        }
+                        if (is_selected) {
+                            ImGui::SetItemDefaultFocus();
+                        }
+                    }
+                    ImGui::EndCombo();
+                }
+                if (ImGui::BeginCombo(
+                        "Specular Texture",
+                        src_textures[material.specular_texture_idx].get_name().c_str()))
+                {
+                    for (uint32_t i = 0; i < src_textures.size(); ++i) {
+                        const bool is_selected = (material.specular_texture_idx == i);
+                        std::string item_name = src_textures[i].get_name().empty()
+                                                    ? "Texture #" + std::to_string(i)
+                                                    : src_textures[i].get_name();
+                        if (ImGui::Selectable(item_name.c_str(), is_selected)) {
+                            material.specular_texture_idx = i;
+                        }
+                        if (is_selected) {
+                            ImGui::SetItemDefaultFocus();
+                        }
+                    }
+                    ImGui::EndCombo();
+                }
+                ImGui::ColorEdit3("Emissive Color", &material.emissive_color.x);
+                if (ImGui::BeginCombo(
+                        "Emissive Texture",
+                        src_textures[material.emissive_texture_idx].get_name().c_str()))
+                {
+                    for (uint32_t i = 0; i < src_textures.size(); ++i) {
+                        const bool is_selected = (material.emissive_texture_idx == i);
+                        std::string item_name = src_textures[i].get_name().empty()
+                                                    ? "Texture #" + std::to_string(i)
+                                                    : src_textures[i].get_name();
+                        if (ImGui::Selectable(item_name.c_str(), is_selected)) {
+                            material.emissive_texture_idx = i;
+                        }
+                        if (is_selected) {
+                            ImGui::SetItemDefaultFocus();
+                        }
+                    }
+                    ImGui::EndCombo();
+                }
+                ImGui::SliderFloat("Emissive Intensity", &material.emissive_color.w, 0.0f, 10.0f,
+                                   "%.2f");
+                ImGui::SliderFloat("Texture scale", &material.texture_scale, 0.1f, 100.0f, "%.1f");
             }
             ImGui::PopID();
+        }
+    }
+    if (ImGui::CollapsingHeader("Non-trivial sampling", ImGuiTreeNodeFlags_DefaultOpen)) {
+        ImGui::Checkbox("Enable##Non-trivial_sampling", &scene.non_trivial_sampling_enable);
+        if (ImGui::BeginCombo("Object",
+                              scene.objects[scene.non_trivial_sampling_obj_id].name.c_str()))
+        {
+            for (uint32_t i = 0; i < scene.objects.size(); ++i) {
+                const bool is_selected = (i == scene.non_trivial_sampling_obj_id);
+                std::string item_name = scene.objects[i].name;
+                if (ImGui::Selectable(item_name.c_str(), is_selected)) {
+                    scene.non_trivial_sampling_obj_id = i;
+                }
+                if (is_selected) {
+                    ImGui::SetItemDefaultFocus();
+                }
+            }
+            ImGui::EndCombo();
         }
     }
     if (ImGui::CollapsingHeader("Objects", ImGuiTreeNodeFlags_DefaultOpen)) {
@@ -1202,8 +1300,15 @@ void update([[maybe_unused]] double time) {
             uniform_buffer_data_ptr->model = model_mtrx;
             uniform_buffer_data_ptr->albedo = material.albedo;
             uniform_buffer_data_ptr->specular_color = material.specular_color;
-            uniform_buffer_data_ptr->time = time_f;
+            uniform_buffer_data_ptr->emissive_color = material.emissive_color;
             uniform_buffer_data_ptr->special_type = obj.special_type;
+            uniform_buffer_data_ptr->texture_idx = scene.materials[obj.material_id].texture_idx;
+            uniform_buffer_data_ptr->specular_texture_idx =
+                scene.materials[obj.material_id].specular_texture_idx;
+            uniform_buffer_data_ptr->emissive_texture_idx =
+                scene.materials[obj.material_id].emissive_texture_idx;
+            uniform_buffer_data_ptr->obj_id = i;
+            uniform_buffer_data_ptr->texture_scale = material.texture_scale;
         }
     }
     if (point_lights_buffer_memory) {
@@ -1270,6 +1375,14 @@ void render(const graphics::internal::FrameData &fd) {
 
     vkCmdBindDescriptorSets(fd.command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_layout, 0,
                             1, &scene_descriptor_set, 0, nullptr);
+    const PipelineConsts consts = {
+        .non_trivial_sampling_enable = scene.non_trivial_sampling_enable,
+        .non_trivial_sampling_obj_id = scene.non_trivial_sampling_obj_id,
+        .time = scene.time,
+    };
+    vkCmdPushConstants(fd.command_buffer, pipeline_layout,
+                       VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
+                       sizeof(PipelineConsts), &consts);
 
     for (size_t i{}; i < scene.objects.size(); ++i) {
         if (!scene.objects[i].visible || scene.objects[i].special_type != 0) {
@@ -1277,7 +1390,8 @@ void render(const graphics::internal::FrameData &fd) {
         }
         uint32_t offset = i * vk_buffer_model_uniforms_sizeof;
         vkCmdBindDescriptorSets(fd.command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_layout,
-                                1, 1, &vk_descriptor_set_model, 1, &offset); // 0, 1,?
+                                1, 1, &vk_descriptor_set_model, 1,
+                                &offset); // 0, 1,?
         vkCmdDrawIndexed(
             fd.command_buffer,
             static_cast<uint32_t>(scene.meshes[scene.objects[i].mesh_id].indices.size()), 1,
@@ -1311,6 +1425,6 @@ void render(const graphics::internal::FrameData &fd) {
     }
     vkCmdEndRenderPass(fd.command_buffer);
     vkEndCommandBuffer(fd.command_buffer);
-}
+} // namespace application
 
 } // namespace application
