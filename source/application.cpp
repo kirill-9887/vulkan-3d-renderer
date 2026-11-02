@@ -78,11 +78,11 @@ bool initialize() {
 
     src_textures.push_back(Texture::white_texture());
     src_textures.push_back(Texture::black_texture());
-    src_textures.push_back(Texture::load_image("../../assets/textures/paving.jpg"));
+    src_textures.push_back(Texture::load_image("../../assets/textures/paving.gif"));
     src_textures.push_back(Texture::load_image("../../assets/textures/fabric.jpg"));
-    src_textures.push_back(Texture::load_image("../../assets/textures/bricks.jpg"));
-    src_textures.push_back(Texture::load_image("../../assets/textures/bricks_gray.png"));
-    src_textures.push_back(Texture::load_image("../../assets/textures/marble.jpg"));
+    src_textures.push_back(Texture::load_image("../../assets/textures/bricks.bmp"));
+    src_textures.push_back(Texture::load_image("../../assets/textures/bricks_gray.tif"));
+    src_textures.push_back(Texture::load_image("../../assets/textures/marble.png"));
     src_textures.push_back(Texture::load_image("../../assets/textures/wood.jpg"));
     src_textures.push_back(Texture::load_image("../../assets/textures/lava.jpg"));
     src_textures.push_back(Texture::load_image("../../assets/textures/lava_emission.jpg"));
@@ -408,8 +408,7 @@ bool initialize() {
     }
     const VkBufferCreateInfo model_uniforms_buffer_info{
         .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
-        .size = vk_buffer_model_uniforms_sizeof *
-                scene.objects.size(), //  vk_buffer_model_uniforms_sizeof * max_models
+        .size = vk_buffer_model_uniforms_sizeof * scene.objects.size(),
         .usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
         .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
     };
@@ -530,7 +529,7 @@ bool initialize() {
         VkImageCreateInfo image_info = {
             .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
             .imageType = VK_IMAGE_TYPE_2D,
-            .format = VK_FORMAT_R8G8B8A8_UNORM,
+            .format = VK_FORMAT_B8G8R8A8_SRGB,
             .extent = {
                 .width = texture.get_width(),
                 .height = texture.get_height(),
@@ -563,7 +562,7 @@ bool initialize() {
             .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
             .image = gpu_tex.image,
             .viewType = VK_IMAGE_VIEW_TYPE_2D,
-            .format = VK_FORMAT_R8G8B8A8_UNORM,
+            .format = VK_FORMAT_B8G8R8A8_SRGB,
             .subresourceRange = {
                 .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
                 .baseMipLevel = 0,
@@ -704,7 +703,7 @@ bool initialize() {
                              VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1,
                              &transfer_to_sampled);
     }
-    // copy vertices
+
     const VkDeviceSize vertices_offset = vk_buffer_staging_offset;
 
     memcpy(vk_buffer_staging_memory + vk_buffer_staging_offset, vertices, vertices_size);
@@ -718,8 +717,6 @@ bool initialize() {
     };
     vkCmdCopyBuffer(oneshot_command_buffer, vk_buffer_staging, vk_vertex_buffer, 1,
                     &vertex_buffer_copy);
-    // end copy vertices
-    // copy indices
 
     const VkDeviceSize indices_offset = vk_buffer_staging_offset;
 
@@ -734,8 +731,6 @@ bool initialize() {
     };
     vkCmdCopyBuffer(oneshot_command_buffer, vk_buffer_staging, vk_index_buffer, 1,
                     &index_buffer_copy);
-
-    // end copy indices
 
     vkEndCommandBuffer(oneshot_command_buffer);
 
@@ -1390,8 +1385,7 @@ void render(const graphics::internal::FrameData &fd) {
         }
         uint32_t offset = i * vk_buffer_model_uniforms_sizeof;
         vkCmdBindDescriptorSets(fd.command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_layout,
-                                1, 1, &vk_descriptor_set_model, 1,
-                                &offset); // 0, 1,?
+                                1, 1, &vk_descriptor_set_model, 1, &offset);
         vkCmdDrawIndexed(
             fd.command_buffer,
             static_cast<uint32_t>(scene.meshes[scene.objects[i].mesh_id].indices.size()), 1,
@@ -1411,7 +1405,7 @@ void render(const graphics::internal::FrameData &fd) {
     }
     uint32_t spot_lights_count = static_cast<uint32_t>(scene.spot_lights.size());
     if (scene.spot_lights_visible && spot_lights_count > 0) {
-        const uint32_t mesh_ids[3] = { 1, 1, 0 }; // inner, outer, point
+        const uint32_t mesh_ids[3] = { 1, 1, 0 };
         const uint32_t obj_idxs[3] = { 1, 2, 3 };
         for (int m = 0; m < 3; ++m) {
             uint32_t offset = static_cast<uint32_t>(obj_idxs[m] * vk_buffer_model_uniforms_sizeof);

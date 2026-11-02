@@ -19,7 +19,7 @@ Scene example_scene::get_example() {
     auto &specular_material = scene.materials.emplace_back(Material());
     specular_material.name = "Specular texture material";
     specular_material.albedo = glm::vec4(15.0f / 255.0f, 15.0f / 255.0f, 15.0f / 255.0f, 0.0f);
-    specular_material.specular_color.w = 96.3f;
+    specular_material.specular_color.w = 16.7f;
     specular_material.texture_idx = 2;
     specular_material.specular_texture_idx = 6;
     const uint32_t specular_material_id = static_cast<uint32_t>(scene.materials.size() - 1);
@@ -33,6 +33,9 @@ Scene example_scene::get_example() {
     scene.meshes.emplace_back(DodecahedronMesh());
     const uint32_t dodecahedron_mesh_id = static_cast<uint32_t>(scene.meshes.size() - 1);
 
+    scene.meshes.emplace_back(CubeMesh());
+    const uint32_t cube_mesh_id = static_cast<uint32_t>(scene.meshes.size() - 1);
+
     Entity obj1{};
     obj1.name = "Texture demo";
     obj1.position = glm::vec3(0.0f, -2.0f, -5.0f);
@@ -44,7 +47,7 @@ Scene example_scene::get_example() {
     Entity obj2;
     obj2.name = "Non-trivial sampling demo";
     obj2.position = glm::vec3(7.0f, -2.0f, -5.0f);
-    obj2.mesh_id = dodecahedron_mesh_id;
+    obj2.mesh_id = cube_mesh_id;
     obj2.material_id = material_2_id;
     obj2.animator.animation_enable = true;
     scene.objects.push_back(obj2);
@@ -84,21 +87,6 @@ Scene example_scene::get_example() {
     floor.mesh_id = plane_mesh_id;
     floor.material_id = floor_material_id;
     scene.objects.push_back(floor);
-
-    // PointLight light1;
-    // light1.position = glm::vec3(-2.0f, -0.5f, -5.0f);
-    // light1.color_and_intensity = glm::vec4(1.0f, 0.0f, 0.0f, 10.0f);
-    // scene.point_lights.push_back(light1);
-
-    // PointLight light2;
-    // light2.position = glm::vec3(0.0f, -0.5f, -5.0f);
-    // light2.color_and_intensity = glm::vec4(0.0f, 1.0f, 0.0f, 10.0f);
-    // scene.point_lights.push_back(light2);
-
-    // PointLight light3;
-    // light3.position = glm::vec3(2.0f, -0.5f, -5.0f);
-    // light3.color_and_intensity = glm::vec4(0.0f, 0.0f, 1.0f, 10.0f);
-    // scene.point_lights.push_back(light3);
 
     return scene;
 }

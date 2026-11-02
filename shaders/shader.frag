@@ -90,18 +90,32 @@ void main() {
     case 0: {
         vec3 color;
         if (non_trivial_sampling_enable && model_uniform.obj_id == non_trivial_sampling_obj_id) {            
+            vec2 center = floor(uv) + vec2(0.5);
+            vec2 to_center = uv - center;
+            float distance = length(to_center);
+
+            float wave_speed = 3.0;
+            float wave_freq = 40.0;
+            float wave_amp = 0.02;
+
+            float wave = sin(distance * wave_freq - time * wave_speed);
+
+            float attenuation = exp(-distance * 2.0); 
+
             vec2 uv1 = uv;
-            uv1.y = pow(uv1.y, 0.5);
-            uv1.y += time * 0.1;
-            uv1.y += cos(uv1.x * 10.0 + time) * 0.05;
+            if (distance > 0.0) {
+                vec2 dir = normalize(to_center);
+                uv1 += dir * wave * wave_amp * attenuation;
+            }
+
             vec3 tex_color_1 = texture(textures[model_uniform.texture_idx], uv1).rgb;
 
-            vec2 uv2 = uv * 2.0;
+            vec2 uv2 = uv;
             uv2.x += time * 0.1;
             uv2.y -= time * 0.1;
             vec3 tex_color_2 = texture(textures[model_uniform.texture_idx], uv2).rgb;
 
-            vec3 tex_blended = (tex_color_1 + tex_color_2) * 0.5;
+            vec3 tex_blended = tex_color_1 * 0.9 + tex_color_2 * 0.1;
 
             vec3 color_modulation = vec3(
                 sin(time * 1.0) * 0.5 + 0.5,
@@ -185,10 +199,7 @@ void main() {
         out_color = vec4(final_color / (final_color + 1.0), 1.0);
         break;
     }
-    case 1: {  // point light
-        out_color = vec4(in_base_color, 1.0);
-        break;
-    }
+    case 1:     // point light
     case 2:     // spot light inner
     case 3:     // spot light outer
     case 4:  {  // spot light point

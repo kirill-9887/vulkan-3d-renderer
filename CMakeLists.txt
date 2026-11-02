@@ -27,8 +27,7 @@ add_executable(${PROJECT_NAME}
 	source/scene.cpp
 	source/scene_example.cpp
 	source/plane_mesh.cpp
-	source/libs/lodepng/lodepng.cpp
-	source/libs/stb_image/stb_image.cpp
+	source/texture.cpp
 )
 
 if(LINUX)
@@ -69,6 +68,12 @@ FetchContent_Declare(
 	GIT_TAG v1.92.9
 )
 
+FetchContent_Declare(
+    FreeImage
+    GIT_REPOSITORY https://github.com/danoli3/FreeImage.git
+    GIT_TAG        master # Или конкретный хэш коммита для стабильности
+)
+
 find_package(Vulkan REQUIRED)
 
 set(GLFW_LIBRARY_TYPE STATIC)
@@ -81,6 +86,7 @@ FetchContent_MakeAvailable(
 	vk-bootstrap
 	VulkanMemoryAllocator
 	imgui
+	FreeImage
 )
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
@@ -88,6 +94,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
 	Vulkan::Vulkan
 	vk-bootstrap::vk-bootstrap
 	GPUOpen::VulkanMemoryAllocator
+	FreeImage
 )
 
 target_include_directories(${PROJECT_NAME} PRIVATE ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
