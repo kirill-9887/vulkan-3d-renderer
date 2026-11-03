@@ -50,6 +50,7 @@ Scene example_scene::get_example() {
     obj2.mesh_id = cube_mesh_id;
     obj2.material_id = material_2_id;
     obj2.animator.animation_enable = true;
+    obj2.animator.animation.rotation_speed = glm::vec3(0.0f);
     scene.objects.push_back(obj2);
     scene.non_trivial_sampling_obj_id = static_cast<uint32_t>(scene.objects.size() - 1);
 

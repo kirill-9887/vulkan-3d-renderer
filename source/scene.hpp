@@ -54,6 +54,9 @@ struct Scene {
 
     bool non_trivial_sampling_enable{ true };
     uint32_t non_trivial_sampling_obj_id{ 0 };
+    float wave_speed{ 3.0f };
+    float wave_freq{ 40.0f };
+    float wave_amp{ 0.02f };
 
     float time{};
 

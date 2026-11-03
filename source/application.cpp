@@ -1101,6 +1101,9 @@ void update([[maybe_unused]] double time) {
             }
             ImGui::EndCombo();
         }
+        ImGui::SliderFloat("Wave speed", &scene.wave_speed, 0.0f, 10.0f, "%.1f");
+        ImGui::SliderFloat("Wave freq", &scene.wave_freq, 0.0f, 100.0f, "%.1f");
+        ImGui::SliderFloat("Wave amplitude", &scene.wave_amp, 0.0f, 1.0f, "%.2f");
     }
     if (ImGui::CollapsingHeader("Objects", ImGuiTreeNodeFlags_DefaultOpen)) {
         int id = 0;
@@ -1374,6 +1377,9 @@ void render(const graphics::internal::FrameData &fd) {
         .non_trivial_sampling_enable = scene.non_trivial_sampling_enable,
         .non_trivial_sampling_obj_id = scene.non_trivial_sampling_obj_id,
         .time = scene.time,
+        .wave_speed = scene.wave_speed,
+        .wave_freq = scene.wave_freq,
+        .wave_amp = scene.wave_amp,
     };
     vkCmdPushConstants(fd.command_buffer, pipeline_layout,
                        VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,

@@ -52,6 +52,9 @@ layout(std140, push_constant) uniform PipelineConsts {
     bool non_trivial_sampling_enable;
     int non_trivial_sampling_obj_id;
     float time;
+    float wave_speed;
+    float wave_freq;
+    float wave_amp;
 };
 
 layout(location = 0) in vec3 in_pos;
@@ -88,15 +91,11 @@ void main() {
     vec2 uv = in_uv * model_uniform.texture_scale;
     switch (model_uniform.special_type) {
     case 0: {
-        vec3 color;
+        vec3 color = in_base_color;
         if (non_trivial_sampling_enable && model_uniform.obj_id == non_trivial_sampling_obj_id) {            
             vec2 center = floor(uv) + vec2(0.5);
             vec2 to_center = uv - center;
             float distance = length(to_center);
-
-            float wave_speed = 3.0;
-            float wave_freq = 40.0;
-            float wave_amp = 0.02;
 
             float wave = sin(distance * wave_freq - time * wave_speed);
 
@@ -120,7 +119,7 @@ void main() {
             vec3 color_modulation = vec3(
                 sin(time * 1.0) * 0.5 + 0.5,
                 cos(time * 1.5) * 0.5 + 0.5,
-                sin(time * 2.0 + 1.0) * 0.5 + 0.5
+                sin(time * 2.0) * 0.5 + 0.5
             );
 
             color = model_uniform.albedo.rgb * tex_blended * color_modulation;

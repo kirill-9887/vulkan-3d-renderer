@@ -66,6 +66,9 @@ struct PipelineConsts {
     VkBool32 non_trivial_sampling_enable;
     uint32_t non_trivial_sampling_obj_id;
     float time;
+    float wave_speed;
+    float wave_freq;
+    float wave_amp;
 };
 
 struct VulkanTexture {
