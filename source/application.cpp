@@ -348,8 +348,6 @@ bool initialize() {
         return false;
     }
 
-    const uint32_t MAX_OBJECTS = static_cast<uint32_t>(scene.objects.size());
-
     const VkDescriptorPoolSize descriptor_pool_sizes[] = {
         {
             .type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
@@ -888,7 +886,6 @@ bool initialize() {
         std::cerr << "Failed to create graphics pipeline, code: " << res << ".\n";
         return false;
     }
-    std::cerr << "Graphical pipeline was builded" << std::endl;
     vkDestroyShaderModule(ctx.device, vk_vertex_shader, nullptr);
     vkDestroyShaderModule(ctx.device, vk_frag_shader, nullptr);
     return true;
