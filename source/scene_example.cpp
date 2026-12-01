@@ -4,6 +4,7 @@ Scene example_scene::get_example() {
     Scene scene;
 
     scene.camera.position = glm::vec3(0.0f, -2.05f, -2.4f);
+    scene.directional_light.rotation.z = -1.0;
 
     auto &material_1 = scene.materials.emplace_back(Material());
     material_1.name = "Texture material 1";

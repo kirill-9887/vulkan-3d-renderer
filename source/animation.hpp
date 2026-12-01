@@ -11,7 +11,7 @@ enum class FuncType {
 
 struct Animation {
     glm::vec3 translation_speed{ 0.0f, 0.0f, 0.0f };
-    glm::vec3 rotation_speed{ 0.0f, 0.45f, 0.0f };
+    glm::vec3 rotation_speed{ 0.0f, 0.15f, 0.0f };
     glm::vec3 scale_speed{ 0.0f, 0.0f, 0.0f };
 
     glm::vec3 translation_k{ 1.0f, 1.0f, 1.0f };

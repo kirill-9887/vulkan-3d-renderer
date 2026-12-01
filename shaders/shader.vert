@@ -2,6 +2,7 @@
 
 layout(std140, set = 0, binding = 0) uniform SceneUniform {
     mat4 view_proj;
+    mat4 shadow_proj;
     vec4 camera_pos;
     vec4 ambient_light;
     vec4 directional_light_direction;
@@ -9,6 +10,7 @@ layout(std140, set = 0, binding = 0) uniform SceneUniform {
     int point_lights_count;
     int spot_lights_count;
     float cone_len;
+    int shadow_spots;
 } scene_uniform;
 
 struct PointLight {
@@ -23,6 +25,7 @@ layout(std430, set = 0, binding = 1) readonly buffer PointLightsBuffer {
 
 struct SpotLight {
     mat4 model_mtrx;
+    mat4 shadow_proj;
     vec4 color_and_intensity;
     vec3 position;
     float inner_angle;
@@ -56,6 +59,7 @@ layout(location = 0) out vec3 out_pos;
 layout(location = 1) out vec3 out_norm;
 layout(location = 2) out vec3 out_base_color;
 layout(location = 3) out vec2 out_uv;
+layout(location = 4) out vec4 out_shadow_pos;
 
 void main() {
     vec4 world_pos;
@@ -118,6 +122,7 @@ void main() {
 
     out_pos = world_pos.xyz;
     out_uv = in_uv;
+    out_shadow_pos = scene_uniform.shadow_proj * world_pos;
 
     gl_Position = scene_uniform.view_proj * world_pos;
 }

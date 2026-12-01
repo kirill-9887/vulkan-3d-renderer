@@ -12,6 +12,7 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <algorithm>
 #include <cstdint>
 #include <format>
 #include <fstream>
@@ -21,8 +22,30 @@
 
 namespace application {
 
+constexpr uint32_t shadow_map_size{ 4096 };
+constexpr uint32_t max_spot_shadows{ 16 };
+
+struct ShadowResources {
+    VkFormat depth_image_format;
+    VkImage depth_image;
+    VmaAllocation depth_image_allocation;
+    VkImageView depth_image_view;
+    std::vector<VkImageView> layer_views;
+    VkImageAspectFlags depth_aspect_mask;
+};
+
+struct ShadowSettings {
+    float ortho_size{ 25.0f };
+    float depth_bias_slope{ 1.0f };
+};
+
+struct alignas(16) ShadowUniform {
+    glm::mat4 shadow_projection;
+};
+
 struct alignas(16) SceneUniform {
     glm::mat4 view_proj;
+    glm::mat4 shadow_projection;
     alignas(16) glm::vec3 camera_pos;
     alignas(16) glm::vec4 ambient_light;
     alignas(16) glm::vec3 directional_light_direction;
@@ -30,6 +53,7 @@ struct alignas(16) SceneUniform {
     int32_t point_lights_count;
     int32_t spot_lights_count;
     float cone_len;
+    int32_t shadow_spots;
 };
 
 struct ModelUniform {
@@ -55,6 +79,7 @@ struct PointLightData {
 
 struct SpotLightData {
     glm::mat4 model_mtrx;
+    glm::mat4 shadow_projection;
     glm::vec4 color_and_intensity;
     glm::vec3 position;
     float inner_angle;
@@ -77,7 +102,7 @@ struct VulkanTexture {
     VkImageView view = VK_NULL_HANDLE;
     VkSampler sampler = VK_NULL_HANDLE;
 
-    VkDeviceSize staging_offset = 0;
+    VkDeviceSize staging_offset{};
 };
 
 inline Scene scene{};

@@ -2,12 +2,15 @@
 
 layout(std140, set = 0, binding = 0) uniform SceneUniform {
     mat4 view_proj;
+    mat4 shadow_proj;
     vec4 camera_pos;
     vec4 ambient_light;
     vec4 directional_light_direction;
     vec4 directional_light;
     int point_lights_count;
     int spot_lights_count;
+    float cone_len;
+    int shadow_spots;
 } scene_uniform;
 
 struct PointLight {
@@ -22,6 +25,7 @@ layout(std430, set = 0, binding = 1) readonly buffer PointLightsBuffer {
 
 struct SpotLight {
     mat4 model_mtrx;
+    mat4 shadow_proj;
     vec4 color_and_intensity;
     vec3 position;
     float inner_angle;
@@ -34,6 +38,8 @@ layout(std430, set = 0, binding = 2) readonly buffer SpotLightsBuffer {
 } spot_lights;
 
 layout(set = 0, binding = 3) uniform sampler2D textures[10];
+layout(set = 0, binding = 4) uniform sampler2DShadow shadow_texture;
+layout(set = 0, binding = 5) uniform sampler2DArrayShadow spot_shadow_texture;
 
 layout(std140, set = 1, binding = 0) uniform ModelUniform {
     mat4 model;
@@ -61,6 +67,7 @@ layout(location = 0) in vec3 in_pos;
 layout(location = 1) in vec3 in_norm;
 layout(location = 2) in vec3 in_base_color;
 layout(location = 3) in vec2 in_uv;
+layout(location = 4) in vec4 in_shadow_pos;
 
 layout(location = 0) out vec4 out_color;
 
@@ -145,7 +152,13 @@ void main() {
             scene_uniform.directional_light.w
         );
         
-        vec3 final_color = ambient + diffuse_and_specular;
+        float shadow = 1.0;
+        vec3 shadow_pos_proj = in_shadow_pos.xyz / in_shadow_pos.w;
+        if (shadow_pos_proj.z >= 0.0 && shadow_pos_proj.z <= 1.0) {
+            shadow_pos_proj.xy = shadow_pos_proj.xy * 0.5 + 0.5;
+            shadow = texture(shadow_texture, shadow_pos_proj);
+        }
+        vec3 final_color = ambient + shadow * diffuse_and_specular;
 
         for (int i = 0; i < scene_uniform.point_lights_count; ++i) {
             PointLight light = point_lights.lights[i];
@@ -189,7 +202,19 @@ void main() {
                 light.color_and_intensity.xyz, normal, light_dir, view_dir, light.color_and_intensity.w
             );
 
-            final_color += attenuation * diffuse_and_specular;
+            float spot_shadow = 1.0;
+            if (i < scene_uniform.shadow_spots) {
+                vec4 spot_shadow_pos = light.shadow_proj * vec4(in_pos, 1.0);
+                if (spot_shadow_pos.w > 0.0) {
+                    vec3 spot_shadow_pos_proj = spot_shadow_pos.xyz / spot_shadow_pos.w;
+                    spot_shadow_pos_proj.xy = spot_shadow_pos_proj.xy * 0.5 + 0.5;
+                    if (spot_shadow_pos_proj.z >= 0.0 && spot_shadow_pos_proj.z <= 1.0) {
+                        spot_shadow = texture(spot_shadow_texture, vec4(spot_shadow_pos_proj.xy, i, spot_shadow_pos_proj.z));
+                    }
+                }
+            }
+
+            final_color += attenuation * spot_shadow * diffuse_and_specular;
         }
 
         vec3 emissive_color = model_uniform.emissive_color.rgb * texture(textures[model_uniform.emissive_texture_idx], uv).rgb;
