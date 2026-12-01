@@ -1,4 +1,4 @@
-# 🌋 Vulkan Starter App
+# 🌋 Vulkan App
 
 ## Getting started
 
@@ -15,7 +15,7 @@ can build this example code without a hassle!
 
 <ins>**1. Downloading the repository**</ins>
 
-Start by cloning the repository with `git clone --depth 1 https://github.com/vladeemerr/vulkan-starter-app`
+Start by cloning the repository with `git clone --depth 1 https://github.com/kirill-9887/vulkan-3d-renderer`
 
 This repository does not contain any submodules, it utilizes CMake's `FetchContent` feature instead.
 
